@@ -95,12 +95,22 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory("/indonesian-textbook/"),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition;
-    } else {
-      return { top: 0 };
     }
+    const sameRouteBase =
+      to.name === from.name &&
+      to.params.interfaceLang === from.params.interfaceLang &&
+      to.params.targetLang === from.params.targetLang &&
+      to.params.id === from.params.id;
+    if (
+      sameRouteBase &&
+      (to.name === "Dictionary" || to.name === "Phrasebook" || to.name === "Lesson")
+    ) {
+      return false;
+    }
+    return { top: 0 };
   },
 });
 

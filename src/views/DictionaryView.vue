@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useProgressStore } from "../stores/progress";
 import { useLanguageStore } from "../stores/language";
@@ -73,6 +73,21 @@ const thematicKnownCount = ref(0);
 const thematicRepeatCount = ref(0);
 const thematicSessionFinished = ref(false);
 const previewPhotoWord = ref<ThematicWord | null>(null);
+const thematicSectionRef = ref<HTMLElement | null>(null);
+const themeDetailHeaderRef = ref<HTMLElement | null>(null);
+
+function scrollToDictionaryStart(getEl: () => HTMLElement | null, onlyIfAbove = false) {
+  nextTick(() => {
+    const el = getEl();
+    if (!el) return;
+    const headerOffset = 80;
+    const rect = el.getBoundingClientRect();
+    if (onlyIfAbove && rect.top >= headerOffset - 12) return;
+    if (!onlyIfAbove && Math.abs(rect.top - headerOffset) < 20) return;
+    const targetTop = Math.max(0, rect.top + window.scrollY - headerOffset);
+    window.scrollTo({ top: targetTop, behavior: "smooth" });
+  });
+}
 
 const activeTheme = computed(
   () => thematicDictionaries.value.find((t) => t.id === selectedThemeId.value) || null,
@@ -194,18 +209,21 @@ function openTheme(themeId: string) {
   thematicStatusFilter.value = "all";
   buildThematicDeck(false);
   setDictionaryRoute({ mode: "thematic", theme: themeId, sub: "list" });
+  scrollToDictionaryStart(() => thematicSectionRef.value);
 }
 
 function closeTheme() {
   selectedThemeId.value = null;
   thematicSubMode.value = "list";
   setDictionaryRoute({ mode: "thematic", theme: null });
+  scrollToDictionaryStart(() => thematicSectionRef.value);
 }
 
 function setThematicSubMode(sub: "list" | "flashcards") {
   thematicSubMode.value = sub;
   if (sub === "flashcards") buildThematicDeck(false);
   setDictionaryRoute({ mode: "thematic", theme: selectedThemeId.value, sub });
+  scrollToDictionaryStart(() => themeDetailHeaderRef.value || thematicSectionRef.value, true);
 }
 
 watch(
@@ -653,6 +671,7 @@ onUnmounted(() => {
     <!-- ================= THEMATIC DICTIONARIES MODE ================= -->
     <section
       v-if="viewMode === 'thematic'"
+      ref="thematicSectionRef"
       class="thematic-section fade-in"
     >
       <!-- Overview of all 9 thematic dictionaries -->
@@ -805,7 +824,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="theme-detail-header content-card">
+        <div ref="themeDetailHeaderRef" class="theme-detail-header content-card">
           <div class="tdh-left">
             <span class="theme-icon lg" :class="activeTheme.color">{{ activeTheme.icon }}</span>
             <div>
@@ -993,7 +1012,7 @@ onUnmounted(() => {
 
             <div
               class="flashcard-card"
-              :class="{ flipped: thematicCardFlipped }"
+              :class="{ flipped: thematicCardFlipped, 'has-photo': Boolean(currentThematicCard.image) }"
               @click="thematicCardFlipped = !thematicCardFlipped"
             >
               <div class="flashcard-inner">
@@ -1085,11 +1104,11 @@ onUnmounted(() => {
             </div>
 
             <div class="flashcard-actions">
-              <button class="btn-repeat" @click="rateThematicCard(false)" type="button">
+              <button class="btn btn-repeat" @click="rateThematicCard(false)" type="button">
                 <i class="pi pi-replay"></i>
                 <span>{{ $t('dictionary.flashcards.repeat') }}</span>
               </button>
-              <button class="btn-know" @click="rateThematicCard(true)" type="button">
+              <button class="btn btn-know" @click="rateThematicCard(true)" type="button">
                 <i class="pi pi-check"></i>
                 <span>{{ $t('dictionary.flashcards.know') }}</span>
               </button>
@@ -2735,6 +2754,158 @@ onUnmounted(() => {
   border: 1.5px solid var(--border);
   box-shadow: var(--shadow-xs);
   margin-bottom: 0.25rem;
+}
+
+/* Thematic Flashcards Stage & Card */
+.flashcard-stage {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.flashcard-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.session-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.tally-good,
+.tally-repeat {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+}
+
+.tally-good {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tally-repeat {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.flashcard-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  margin-bottom: 1.1rem;
+}
+
+.flashcard-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary-solid);
+  transition: width 0.25s ease;
+}
+
+.flashcard-card {
+  perspective: 1000px;
+  height: 330px;
+  cursor: pointer;
+  margin-bottom: 1.25rem;
+}
+
+.flashcard-card.has-photo {
+  height: 430px;
+}
+
+.flashcard-card.flipped .flashcard-inner {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  padding: 2.75rem 1.5rem 2.5rem;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.45rem;
+  overflow-y: auto;
+}
+
+.card-cat-badge {
+  position: absolute;
+  top: 1rem;
+  left: 1.2rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.card-pronunciation {
+  font-size: 0.96rem;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.card-audio-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
+}
+
+.card-recall-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+}
+
+.flip-hint {
+  position: absolute;
+  bottom: 0.95rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.card-example-box {
+  margin-top: 0.55rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  width: 100%;
+  text-align: left;
+}
+
+.card-example-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.94rem;
+  color: var(--text-h);
+}
+
+.card-example-tr {
+  margin-top: 0.25rem;
+  font-size: 0.86rem;
+  color: var(--muted);
 }
 
 .photo-lightbox-body {
