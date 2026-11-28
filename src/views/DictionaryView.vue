@@ -575,7 +575,7 @@ onUnmounted(() => {
             <input
               v-model="thematicGlobalSearch"
               type="text"
-              class="form-input search-input"
+              class="form-input search-with-icon"
               :placeholder="$t('dictionary.thematic.searchAll')"
             />
             <button
@@ -760,7 +760,7 @@ onUnmounted(() => {
               <input
                 v-model="thematicSearch"
                 type="text"
-                class="form-input search-input"
+                class="form-input search-with-icon"
                 :placeholder="$t('dictionary.thematic.searchTheme')"
               />
               <button
@@ -1625,6 +1625,31 @@ onUnmounted(() => {
 
 .search-with-icon {
   padding-left: 2.5rem;
+  padding-right: 2.35rem;
+}
+
+.search-box .clear-btn {
+  position: absolute;
+  right: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.search-box .clear-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text-h);
 }
 
 .filters-row {
