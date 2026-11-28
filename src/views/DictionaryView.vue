@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useProgressStore } from "../stores/progress";
 import { useLanguageStore } from "../stores/language";
 import { useSpeech } from "../composables/useSpeech";
@@ -20,6 +20,7 @@ function resolveAsset(path?: string): string {
 }
 
 const route = useRoute();
+const router = useRouter();
 const progressStore = useProgressStore();
 const langStore = useLanguageStore();
 const { speak, speakSlow } = useSpeech();
@@ -141,13 +142,106 @@ function buildThematicDeck(shuffle = false) {
   thematicSessionFinished.value = false;
 }
 
+function setDictionaryRoute(opts: {
+  mode: "list" | "flashcards" | "thematic";
+  theme?: string | null;
+  sub?: "list" | "flashcards";
+}) {
+  const nextQuery: Record<string, string> = {};
+  if (opts.mode === "flashcards") {
+    nextQuery.mode = "flashcards";
+    if (typeof route.query.filter === "string") nextQuery.filter = route.query.filter;
+  } else if (opts.mode === "thematic") {
+    nextQuery.mode = "thematic";
+    if (opts.theme) {
+      nextQuery.theme = opts.theme;
+      if (opts.sub === "flashcards") nextQuery.sub = "flashcards";
+    }
+  }
+
+  const curMode = typeof route.query.mode === "string" ? route.query.mode : "";
+  const curTheme = typeof route.query.theme === "string" ? route.query.theme : "";
+  const curSub = typeof route.query.sub === "string" ? route.query.sub : "";
+  if (
+    (nextQuery.mode || "") === curMode &&
+    (nextQuery.theme || "") === curTheme &&
+    (nextQuery.sub || "") === curSub
+  ) {
+    return;
+  }
+
+  router.push({ path: route.path, query: nextQuery });
+}
+
+function setViewMode(mode: "list" | "flashcards" | "thematic") {
+  viewMode.value = mode;
+  if (mode !== "thematic") {
+    selectedThemeId.value = null;
+    thematicSubMode.value = "list";
+  }
+  setDictionaryRoute({
+    mode,
+    theme: mode === "thematic" ? selectedThemeId.value : null,
+    sub: mode === "thematic" ? thematicSubMode.value : "list",
+  });
+}
+
 function openTheme(themeId: string) {
+  viewMode.value = "thematic";
   selectedThemeId.value = themeId;
   thematicSubMode.value = "list";
   thematicSearch.value = "";
   thematicStatusFilter.value = "all";
   buildThematicDeck(false);
+  setDictionaryRoute({ mode: "thematic", theme: themeId, sub: "list" });
 }
+
+function closeTheme() {
+  selectedThemeId.value = null;
+  thematicSubMode.value = "list";
+  setDictionaryRoute({ mode: "thematic", theme: null });
+}
+
+function setThematicSubMode(sub: "list" | "flashcards") {
+  thematicSubMode.value = sub;
+  if (sub === "flashcards") buildThematicDeck(false);
+  setDictionaryRoute({ mode: "thematic", theme: selectedThemeId.value, sub });
+}
+
+watch(
+  () => [route.query.mode, route.query.theme, route.query.sub],
+  ([qMode, qTheme, qSub]) => {
+    const nextMode: "list" | "flashcards" | "thematic" =
+      qMode === "flashcards"
+        ? "flashcards"
+        : qMode === "thematic"
+          ? "thematic"
+          : "list";
+    viewMode.value = nextMode;
+
+    if (nextMode === "thematic") {
+      const themeStr = typeof qTheme === "string" ? qTheme : null;
+      const validTheme =
+        themeStr && thematicDictionaries.value.some((t) => t.id === themeStr)
+          ? themeStr
+          : null;
+      if (selectedThemeId.value !== validTheme) {
+        selectedThemeId.value = validTheme;
+        thematicSearch.value = "";
+        thematicStatusFilter.value = "all";
+      }
+      const nextSub: "list" | "flashcards" = qSub === "flashcards" && validTheme ? "flashcards" : "list";
+      thematicSubMode.value = nextSub;
+      if (validTheme && nextSub === "flashcards") {
+        buildThematicDeck(false);
+      }
+    } else {
+      selectedThemeId.value = null;
+      thematicSubMode.value = "list";
+    }
+  },
+  { immediate: true },
+);
 
 const currentThematicCard = computed<ThematicWord | null>(() => {
   if (thematicSessionFinished.value || thematicDeck.value.length === 0) return null;
@@ -420,7 +514,7 @@ function toggleExpand(wordId: number) {
 }
 
 function navigateToWord(wordId: number) {
-  viewMode.value = "list";
+  setViewMode("list");
   searchQuery.value = "";
   selectedCategory.value = "all";
   selectedLesson.value = "all";
@@ -529,7 +623,7 @@ onUnmounted(() => {
       <button
         class="mode-btn"
         :class="{ active: viewMode === 'list' }"
-        @click="viewMode = 'list'"
+        @click="setViewMode('list')"
         type="button"
       >
         <i class="pi pi-list"></i>
@@ -538,7 +632,7 @@ onUnmounted(() => {
       <button
         class="mode-btn"
         :class="{ active: viewMode === 'flashcards' }"
-        @click="viewMode = 'flashcards'"
+        @click="setViewMode('flashcards')"
         type="button"
       >
         <i class="pi pi-clone"></i>
@@ -547,7 +641,7 @@ onUnmounted(() => {
       <button
         class="mode-btn"
         :class="{ active: viewMode === 'thematic' }"
-        @click="viewMode = 'thematic'"
+        @click="setViewMode('thematic')"
         type="button"
       >
         <i class="pi pi-th-large"></i>
@@ -691,7 +785,7 @@ onUnmounted(() => {
       <!-- Active Theme Detail -->
       <template v-else>
         <div class="theme-detail-nav">
-          <button class="btn btn-outline btn-sm" @click="selectedThemeId = null" type="button">
+          <button class="btn btn-outline btn-sm" @click="closeTheme" type="button">
             <i class="pi pi-arrow-left"></i>
             <span>{{ $t('dictionary.thematic.backToThemes') }}</span>
           </button>
@@ -734,7 +828,7 @@ onUnmounted(() => {
             <button
               class="mode-btn"
               :class="{ active: thematicSubMode === 'list' }"
-              @click="thematicSubMode = 'list'"
+              @click="setThematicSubMode('list')"
               type="button"
             >
               <i class="pi pi-list"></i>
@@ -743,7 +837,7 @@ onUnmounted(() => {
             <button
               class="mode-btn"
               :class="{ active: thematicSubMode === 'flashcards' }"
-              @click="thematicSubMode = 'flashcards'; buildThematicDeck(false)"
+              @click="setThematicSubMode('flashcards')"
               type="button"
             >
               <i class="pi pi-clone"></i>

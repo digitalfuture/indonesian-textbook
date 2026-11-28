@@ -285,8 +285,9 @@ function backToCourse() {
 
 const exercisePlayerRef = ref<any>(null);
 
-function goToStep(step: LessonStep) {
-  currentStep.value = step;
+const validSteps: LessonStep[] = ["theory", "vocabulary", "examples", "exercises"];
+
+function scrollToLessonTop() {
   nextTick(() => {
     const targetElement =
       document.querySelector(".lesson-stepper") || document.querySelector(".lesson-content");
@@ -301,6 +302,31 @@ function goToStep(step: LessonStep) {
     }
   });
 }
+
+function goToStep(step: LessonStep) {
+  const resolvedStep: LessonStep =
+    step === "vocabulary" && !hasVocabulary.value ? "examples" : step;
+  currentStep.value = resolvedStep;
+  if (route.query.step !== resolvedStep) {
+    router.push({ path: route.path, query: { ...route.query, step: resolvedStep } });
+  }
+  scrollToLessonTop();
+}
+
+watch(
+  [lessonId, () => route.query.step],
+  ([_id, qStep]) => {
+    if (typeof qStep === "string" && validSteps.includes(qStep as LessonStep)) {
+      const resolvedStep: LessonStep =
+        qStep === "vocabulary" && !hasVocabulary.value ? "examples" : (qStep as LessonStep);
+      currentStep.value = resolvedStep;
+    } else if (lesson.value) {
+      // Record initial resumed step in current history entry without adding an extra Back click
+      router.replace({ path: route.path, query: { ...route.query, step: currentStep.value } });
+    }
+  },
+  { immediate: true },
+);
 
 function resetLessonProgress() {
   progressStore.resetLessonProgress(lessonId.value);

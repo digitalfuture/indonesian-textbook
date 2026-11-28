@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useLanguageStore } from "../stores/language";
 import { useProgressStore } from "../stores/progress";
@@ -72,8 +72,7 @@ const mistakeExercises = computed(() => {
 
 const dueWordsCount = computed(() => progressStore.dueWordIds.length);
 
-function startSmartReview() {
-  // Prioritize past mistakes + exercises from completed/in-progress lessons
+function buildSmartPool() {
   const mistakePool = mistakeExercises.value.slice(0, 4);
   const mistakeSet = new Set(mistakePool.map((e) => e.id));
   const poolLessonIds =
@@ -84,36 +83,74 @@ function startSmartReview() {
     ),
   );
   customExercises.value = [...mistakePool, ...restPool].slice(0, 10);
-  selectedLessonId.value = null;
-  activeMode.value = "smart";
 }
 
-function startMistakesReview() {
+function activateSmartReview(pushHistory: boolean) {
+  buildSmartPool();
+  selectedLessonId.value = null;
+  activeMode.value = "smart";
+  if (pushHistory && route.query.mode !== "smart") {
+    router.push({ path: `${base.value}/exercises`, query: { mode: "smart" } });
+  }
+}
+
+function activateMistakesReview(pushHistory: boolean) {
   if (mistakeExercises.value.length === 0) return;
   customExercises.value = mistakeExercises.value.slice(0, 12);
   selectedLessonId.value = null;
   activeMode.value = "mistakes";
+  if (pushHistory && route.query.mode !== "mistakes") {
+    router.push({ path: `${base.value}/exercises`, query: { mode: "mistakes" } });
+  }
 }
 
-function startBlitz() {
+function activateBlitz(pushHistory: boolean) {
   customExercises.value = shuffleArray(allExercises.value).slice(0, 10);
   selectedLessonId.value = null;
   activeMode.value = "blitz";
+  if (pushHistory && route.query.mode !== "blitz") {
+    router.push({ path: `${base.value}/exercises`, query: { mode: "blitz" } });
+  }
+}
+
+function activateMatrix(pushHistory: boolean) {
+  selectedLessonId.value = null;
+  activeMode.value = "matrix";
+  if (pushHistory && route.query.mode !== "matrix") {
+    router.push({ path: `${base.value}/exercises`, query: { mode: "matrix" } });
+  }
+}
+
+function activateListening(pushHistory: boolean) {
+  selectedLessonId.value = null;
+  activeMode.value = "listening";
+  if (pushHistory && route.query.mode !== "listening") {
+    router.push({ path: `${base.value}/exercises`, query: { mode: "listening" } });
+  }
+}
+
+function startSmartReview() {
+  activateSmartReview(true);
+}
+
+function startMistakesReview() {
+  activateMistakesReview(true);
+}
+
+function startBlitz() {
+  activateBlitz(true);
 }
 
 function startMatrix() {
-  selectedLessonId.value = null;
-  activeMode.value = "matrix";
+  activateMatrix(true);
 }
 
 function startListening() {
-  selectedLessonId.value = null;
-  activeMode.value = "listening";
+  activateListening(true);
 }
 
 function startLessonPractice(lessonId: number) {
-  selectedLessonId.value = lessonId;
-  activeMode.value = "lesson";
+  router.push(`${base.value}/exercises/lesson/${lessonId}`);
 }
 
 function backToHub() {
@@ -125,29 +162,41 @@ function backToHub() {
   customExercises.value = [];
 }
 
-function applyQueryMode() {
-  const qMode = route.query.mode as string | undefined;
-  if (qMode === "matrix") startMatrix();
-  else if (qMode === "listening") startListening();
-  else if (qMode === "mistakes" && mistakeExercises.value.length > 0) startMistakesReview();
-  else if (qMode === "smart" || qMode === "daily") startSmartReview();
-}
-
-watch(routeLessonId, (val) => {
-  if (val) {
-    selectedLessonId.value = val;
+function syncFromRoute() {
+  if (routeLessonId.value) {
+    selectedLessonId.value = routeLessonId.value;
     activeMode.value = "lesson";
-  } else if (activeMode.value === "lesson") {
+    return;
+  }
+  const qMode = route.query.mode as string | undefined;
+  if (qMode === "matrix") {
+    activateMatrix(false);
+  } else if (qMode === "listening") {
+    activateListening(false);
+  } else if (qMode === "mistakes" && mistakeExercises.value.length > 0) {
+    activateMistakesReview(false);
+  } else if (qMode === "blitz") {
+    if (activeMode.value !== "blitz" || customExercises.value.length === 0) {
+      activateBlitz(false);
+    }
+  } else if (qMode === "smart" || qMode === "daily") {
+    if (activeMode.value !== "smart" || customExercises.value.length === 0) {
+      activateSmartReview(false);
+    }
+  } else {
     activeMode.value = "hub";
     selectedLessonId.value = null;
+    customExercises.value = [];
   }
-});
+}
 
-onMounted(() => {
-  if (!routeLessonId.value) {
-    applyQueryMode();
-  }
-});
+watch(
+  [routeLessonId, () => route.query.mode],
+  () => {
+    syncFromRoute();
+  },
+  { immediate: true },
+);
 
 const activeExercises = computed<Exercise[]>(() => {
   if (activeMode.value === "lesson" && selectedLessonId.value) {
@@ -166,10 +215,10 @@ const activeExercises = computed<Exercise[]>(() => {
 });
 
 function restartCurrentSession() {
-  if (activeMode.value === "smart") startSmartReview();
-  else if (activeMode.value === "blitz") startBlitz();
+  if (activeMode.value === "smart") activateSmartReview(false);
+  else if (activeMode.value === "blitz") activateBlitz(false);
   else if (activeMode.value === "mistakes") {
-    if (mistakeExercises.value.length > 0) startMistakesReview();
+    if (mistakeExercises.value.length > 0) activateMistakesReview(false);
     else backToHub();
   } else if (selectedLessonId.value) {
     progressStore.resetLessonProgress(selectedLessonId.value);

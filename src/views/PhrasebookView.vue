@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount } from "vue";
-import { onBeforeRouteLeave } from "vue-router";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useLanguageStore } from "../stores/language";
 import { useSpeech } from "../composables/useSpeech";
 import {
@@ -16,11 +16,36 @@ import {
   type DialogueLine,
 } from "../data/dialogues";
 
+const route = useRoute();
+const router = useRouter();
 const langStore = useLanguageStore();
 const { speak, stop: stopSpeech } = useSpeech();
 
-// Active section: 'phrases' | 'dialogues'
-const activeSection = ref<"phrases" | "dialogues">("phrases");
+// Active section: 'phrases' | 'dialogues' (synced with URL query ?tab=dialogues)
+const activeSection = ref<"phrases" | "dialogues">(
+  route.query.tab === "dialogues" ? "dialogues" : "phrases",
+);
+
+function switchSection(section: "phrases" | "dialogues") {
+  if (section === "phrases") stopDialogueAudio();
+  activeSection.value = section;
+  const targetTab = section === "dialogues" ? "dialogues" : undefined;
+  const curTab = typeof route.query.tab === "string" ? route.query.tab : undefined;
+  if (targetTab !== curTab) {
+    router.push({ path: route.path, query: targetTab ? { tab: targetTab } : {} });
+  }
+}
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    const next: "phrases" | "dialogues" = tab === "dialogues" ? "dialogues" : "phrases";
+    if (next === "phrases" && activeSection.value === "dialogues") {
+      stopDialogueAudio();
+    }
+    activeSection.value = next;
+  },
+);
 
 const selectedCategory = ref<string>("all");
 const searchQuery = ref<string>("");
@@ -332,7 +357,7 @@ function playWholeDialogue(dialogue: DialogueItem) {
         <button
           class="section-btn"
           :class="{ active: activeSection === 'phrases' }"
-          @click="activeSection = 'phrases'; stopDialogueAudio()"
+          @click="switchSection('phrases')"
         >
           <span>💬</span>
           <span>{{ $t('phrasebook.tabs.phrases') }}</span>
@@ -341,7 +366,7 @@ function playWholeDialogue(dialogue: DialogueItem) {
         <button
           class="section-btn"
           :class="{ active: activeSection === 'dialogues' }"
-          @click="activeSection = 'dialogues'"
+          @click="switchSection('dialogues')"
         >
           <span>🎭</span>
           <span>{{ $t('phrasebook.tabs.dialogues') }}</span>
