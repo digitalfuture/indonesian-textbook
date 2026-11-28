@@ -201,6 +201,7 @@ export const thematicDictionariesId: ThematicDictionary[] = [
       { key: "flora:akar", word: "akar", pronunciation: "/akar/", translation: "корень", example: { sentence: "Akar pohon ini sangat kuat", translation: "Корни этого дерева очень крепкие" } },
       { key: "flora:rumput", word: "rumput", pronunciation: "/rumput/", translation: "трава", example: { sentence: "Rumput hijau di halaman", translation: "Зелёная трава во дворе" } },
       { key: "flora:biji", word: "biji", pronunciation: "/bidʒi/", translation: "семя, косточка, зерно", example: { sentence: "Biji kopi dari Jawa dan Sumatra", translation: "Кофейные зёрна с Явы и Суматры" } },
+      { key: "flora:bibit", word: "bibit", pronunciation: "/bibit/", translation: "саженец, рассада; семя (для посадки)", note: "biji = косточка/зерно, bibit = посадочный материал (саженец, рассада)", example: { sentence: "Kami menanam bibit pohon di kebun", translation: "Мы сажаем саженцы деревьев в саду" } },
       { key: "flora:sawah", word: "sawah", pronunciation: "/sawah/", translation: "рисовое поле", example: { sentence: "Pemandangan sawah di Bali indah", translation: "Вид на рисовые поля на Бали прекрасен" } },
       { key: "flora:bambu", word: "bambu", pronunciation: "/bambu/", translation: "бамбук", example: { sentence: "Rumah ini dibuat dari bambu", translation: "Этот дом сделан из бамбука" } },
       { key: "flora:kelapa", word: "kelapa", pronunciation: "/kəlapa/", translation: "кокос", example: { sentence: "Saya mau minum es kelapa muda", translation: "Я хочу выпить холодный молодой кокос" } },
