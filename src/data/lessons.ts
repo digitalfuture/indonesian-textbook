@@ -131,7 +131,7 @@ export const lessons: Lesson[] = [
 - ini /ini/ - это, этот, эта (близко к говорящему)
 - itu /itu/ - то, тот, та (далеко от говорящего)
 
-Семья и статус:
+Люди и статус:
 - ibu /ibu/ - мама, мать; госпожа (полная форма обращения Bu)
 - bapak /bapaʔ/ - папа, отец; господин (полная форма обращения Pak)
 - teman /təman/ - друг, товарищ
@@ -468,13 +468,14 @@ export const lessons: Lesson[] = [
 
 4. Члены семьи (keluarga /kəluarɡa/):
    - rumah tangga /rumah taŋɡa/ - домашнее хозяйство, семья
-   - bapak /bapak/, ayah /ayah/ - отец, папа; господин
+   - orang tua /oraŋ tua/ - родители (букв. "старшие люди")
+   - bapak /bapaʔ/, ayah /ajah/ - отец, папа; господин
    - ibu /ibu/ - мать, мама; госпожа
    - kakek /kakek/ - дедушка
    - nenek /nenek/ - бабушка
    - suami /suami/ - муж
    - istri /istri/ - жена
-   - anak /anak/ - ребёнок; anak laki-laki - сын; anak perempuan - дочь
+   - anak /anak/ - ребёнок; anak-anak /anak-anak/ - дети; anak laki-laki - сын; anak perempuan - дочь
    - kakak /kakak/ - старший брат/сестра; kakak laki-laki - старший брат; kakak perempuan - старшая сестра
    - adik /adik/ - младший брат/сестра
    - saudara /saudara/ - брат/сестра, родственник
