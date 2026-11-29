@@ -126,7 +126,6 @@ Contoh sederhana:
 - Ты говоришь [ty ga-va-reesh] — kamu bicara
 - Делать [dye-lat'] — melakukan, membuat
 - Мы делаем [my dye-la-yem] — kami mengerjakan / melakukan
-- Уроки [oo-ro-kee] — tugas / pelajaran (делать уроки = mengerjakan PR)
 - Знать [znat'] — tahu
 - Понимать [pa-ni-mat'] — mengerti
 - Я понимаю [ya pa-ni-ma-yoo] — saya mengerti
@@ -135,7 +134,8 @@ Contoh sederhana:
 - Она хочет [a-na kho-chyet] — dia mau / ingin
 - Есть [yest'] — makan (она хочет есть = dia mau makan)
 
-Kosakata keterangan:
+Kosakata tambahan:
+- Уроки [oo-ro-kee] — tugas / pelajaran (делать уроки = mengerjakan PR)
 - Хорошо [kha-ra-sho] — dengan baik (ты хорошо говоришь = kamu bicara dengan baik)
 - По-русски [pa roos-ski] — bahasa Rusia`,
       examples: [
@@ -347,7 +347,7 @@ Kosakata berhitung dan usia:
 - Суббота [soob-bo-ta] — Sabtu
 - Воскресенье [vas-krye-syen'-ye] — Minggu
 
-Keterangan waktu dan jam:
+Keterangan waktu, jam, dan kata kerja terkait:
 - Сегодня [sye-vod-nya] — hari ini
 - Завтра [zaf-tra] — besok
 - Вчера [fche-ra] — kemarin
@@ -493,17 +493,19 @@ Kosakata kegiatan dan arah:
     content: {
       theory: `Kata modal dalam bahasa Rusia:
 
-- Мочь [moch'] / могу [ma-goo] — bisa, dapat
-- Помочь [pa-moch'] — membantu (я могу помочь = saya bisa membantu)
+- Мочь [moch'] / могу [ma-goo] — bisa, dapat (я могу помочь = saya bisa membantu)
 - Должен [dol-zhen] — harus (maskulin: должен, feminin: должна, jamak: должны)
 - Я должен работать [ya dol-zhen ra-bo-tat'] — saya harus bekerja
-- Нужно [noozh-na] / Надо [na-da] — perlu, harus
-- Рано [ra-na] — pagi-pagi, lebih awal
-- Встать [fstat'] — bangun (нужно рано встать = harus bangun pagi)
+- Нужно [noozh-na] / Надо [na-da] — perlu, harus (нужно рано встать = harus bangun pagi)
 - Можно [mozh-na] — boleh, bisa (можно войти? = boleh masuk?)
-- Войти [vay-tee] — masuk
 - Хотеть [kha-tyet'] / хочу [kha-chyoo] — ingin, mau
 - Хочешь [kho-chyesh] — kamu mau (ты хочешь пить? = kamu mau minum?)
+
+Kata kerja & keterangan pendukung:
+- Помочь [pa-moch'] — membantu
+- Рано [ra-na] — pagi-pagi, lebih awal
+- Встать [fstat'] — bangun
+- Войти [vay-tee] — masuk
 - Пить [peet'] — minum`,
       examples: [
         { indonesian: "Я могу помочь", russian: "Saya bisa membantu" },

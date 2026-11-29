@@ -134,7 +134,6 @@ export const lessons: Lesson[] = [
 - ibu /ibu/ - мама, мать; госпожа (полная форма обращения Bu)
 - bapak /bapaʔ/ - папа, отец; господин (полная форма обращения Pak)
 - teman /təman/ - друг, товарищ
-- buku /buku/ - книга
 
 Профессии и работа:
 - guru /ɡuru/ - учитель, преподаватель
@@ -382,25 +381,26 @@ export const lessons: Lesson[] = [
    - Jangan takut! /dʒaŋan takut/ - Не бойся!
    - Jangan marah! /dʒaŋan marah/ - Не сердись!
 
-Отрицание наличия и устойчивые сочетания:
+Отрицание наличия и ограничения:
 - tidak ada /tidaʔ ada/ - нет, не имеется, отсутствует
 - tiada /tiada/ - нет, не существует (поэтично / возвышенно)
 - tanpa /tanpa/ - без (tanpa gula - без сахара)
 - kecuali /kətʃuali/ - кроме, за исключением
 - hampir /hampir/ - почти (hampir tidak - почти не)
+
+Полезные связки и вводные слова:
 - tetap /tətap/ - всё ещё, оставаться прежним
 - jadi /dʒadi/ - поэтому, так что; становиться
 - bisa jadi /bisa dʒadi/ - может быть, возможно
 - sama /sama/ - с, вместе; одинаковый
 
-Глаголы и эмоции урока:
-- pegang /pəɡaŋ/ - держать, трогать
-- lempar /lempar/ - бросать, кидать
-- pukul /pukul/ - бить, ударять
-- lupa /lupa/ - забывать
-- sedih /sədih/ - грустный, печальный
-- marah /marah/ - сердитый, злой
-- takut /takut/ - бояться, страшный`,
+Слова и эмоции, частые с запретом jangan:
+- lupa /lupa/ - забывать (Jangan lupa! - Не забудь!)
+- sedih /sədih/ - грустный, печальный (Jangan sedih! - Не грусти!)
+- marah /marah/ - сердитый, злой (Jangan marah! - Не сердись!)
+- takut /takut/ - бояться, страшный (Jangan takut! - Не бойся!)
+- masalah /masalah/ - проблема (bukan masalah - не проблема)
+- siap /siap/ - готовый (belum siap - ещё не готов)`,
       examples: [
         { indonesian: "Saya tidak mengerti bahasa ini", russian: "Я не понимаю этот язык" },
         { indonesian: "Ini bukan buku saya", russian: "Это не моя книга" },
@@ -442,7 +442,6 @@ export const lessons: Lesson[] = [
    - buku saya /buku saja/ - моя книга
    - rumah dia /rumah dia/ - его/её дом
    - mobil kami /mobil kami/ - наша машина
-   - rumah tangga /rumah taŋɡa/ - домашнее хозяйство, семья
 
 2. Суффикс -nya /ɲa/ (универсальный показатель "его / её / их"):
    - mobilnya /mobilɲa/ - его/её машина
@@ -457,6 +456,7 @@ export const lessons: Lesson[] = [
    - sendiri /səndiri/ - сам, собственный (rumah sendiri - собственный дом)
 
 4. Члены семьи (keluarga /kəluarɡa/):
+   - rumah tangga /rumah taŋɡa/ - домашнее хозяйство, семья
    - bapak /bapak/, ayah /ayah/ - отец, папа; господин
    - ibu /ibu/ - мать, мама; госпожа
    - kakek /kakek/ - дедушка
@@ -485,8 +485,7 @@ export const lessons: Lesson[] = [
    - secara /sətʃara/ - способом, в виде
    - tiap /tiap/, setiap /sətiap/ - каждый, любой
    - masing-masing /masiŋ-masiŋ/ - каждый по отдельности
-   - semua /səmua/, seluruh /səluruh/ - все, всё, целый
-   - tugas /tuɡas/ - задание, задача`,
+   - semua /səmua/, seluruh /səluruh/ - все, всё, целый`,
       examples: [
         { indonesian: "Ini rumah keluarga kami", russian: "Это дом нашей семьи" },
         { indonesian: "Saya punya kucing baru", russian: "У меня новая кошка" },
@@ -562,7 +561,7 @@ export const lessons: Lesson[] = [
    - jumlah /dʒumlah/ - количество, сумма
    - total /total/ - итог, всего
 
-5. Количественные наречия, меры и деньги:
+5. Количество, меры, счётные слова и деньги:
    - banyak /baɲak/ - много
    - sedikit /sədikit/ - мало, немного
    - beberapa /bəbərapa/ - несколько
@@ -760,7 +759,7 @@ export const lessons: Lesson[] = [
    - Mereka masih kerja /məreka masih kərdʒa/ - Они всё ещё работают
    - Apa kamu masih di sini? /apa kamu masih di sini/ - Ты всё ещё здесь?
 
-4. Глаголы повседневных действий, гигиены и быта:
+4. Повседневные действия, гигиена и быт:
    - kerja /kərdʒa/, bekerja /bəkərdʒa/ - работать, работа
    - rapat /rapat/ - собрание, совещание
    - tidur /tidur/ - спать
@@ -825,13 +824,12 @@ export const lessons: Lesson[] = [
 4. Временные ориентиры будущего:
    - besok /besok/ - завтра (besok pagi - завтра утром)
    - nanti /nanti/ - потом, позже, скоро (nanti malam - сегодня вечером)
-   - minggu /miŋɡu/ - неделя (minggu depan - следующая неделя)
+   - minggu /miŋɡu/ - неделя (minggu depan / minggu yang akan datang - следующая неделя)
    - kapan-kapan /kapan-kapan/ - когда-нибудь, при случае, в другой раз
 
 5. Выражение вероятности и возможности в будущем:
    - mungkin /muŋkin/ - возможно, может быть
-   - bisa jadi /bisa dʒadi/ - может быть, вполне вероятно
-   - datang /dataŋ/ - приходить, приезжать, наступать`,
+   - bisa jadi /bisa dʒadi/ - может быть, вполне вероятно`,
       examples: [
         { indonesian: "Saya akan belajar bahasa Indonesia besok", russian: "Я буду учить индонезийский язык завтра" },
         { indonesian: "Mungkin dia akan datang nanti sore", russian: "Возможно, он придёт позже вечером" },
@@ -915,7 +913,7 @@ export const lessons: Lesson[] = [
     description: "Описываем предметы и людей",
     objectives: ["Позиция прилагательных", "lebih (более)", "paling (самый)", "sangat (очень)"],
     content: {
-      theory: `Прилагательные в индонезийском языке (описания, свойства, цвета, характер, животные и погода):
+      theory: `Прилагательные в индонезийском языке (описания, свойства, цвета, характер, вкусы и погода):
 
 1. Порядок слов:
 Прилагательное ВСЕГДА ставится ПОСЛЕ существительного.
@@ -930,7 +928,7 @@ export const lessons: Lesson[] = [
    - paling /paliŋ/ - самый (paling pintar - самый умный, paling tinggi - самый высокий)
    - sangat /saŋat/, sekali /səkali/ - очень (sangat enak / enak sekali - очень вкусный)
 
-3. Физические свойства, размер и форма:
+3. Физические свойства, размер и оценка:
    - besar /bəsar/ - большой; kecil /kətʃil/ - маленький
    - panjang /pandʒaŋ/ - длинный; pendek /pendek/ - короткий
    - tinggi /tiŋɡi/ - высокий; rendah /rendah/ - низкий
@@ -943,6 +941,7 @@ export const lessons: Lesson[] = [
    - cepat /tʃəpat/ - быстрый; lambat /lambat/ - медленный
    - tebal /təbal/ - толстый; tipis /tipis/ - тонкий
    - terang /teraŋ/ - светлый, яркий; gelap /ɡelap/ - тёмный
+   - murah /murah/ - дешёвый; mahal /mahal/ - дорогой
 
 4. Цвета (warna /warna/) и одежда (pakaian /pakaian/):
    - merah /merah/ - красный, putih /putih/ - белый
@@ -961,11 +960,11 @@ export const lessons: Lesson[] = [
    - rajin /radʒin/ - прилежный; malas /malas/ - ленивый
    - baik hati /baiʔ hati/ - добрый; jahat /dʒahat/ - злой; sabar /sabar/ - терпеливый; berani /bərani/ - смелый
 
-6. Вкусы, животные и природные явления:
+6. Вкусы и ощущения:
    - enak /enak/ - вкусный; manis /manis/ - сладкий; asin /asin/ - солёный; pedas /pədas/ - острый; pahit /pahit/ - горький
-   - lapar /lapar/ - голодный; haus /haus/ - испытывающий жажду; murah /murah/ - дешёвый; mahal /mahal/ - дорогой
-   - kucing /kutʃiŋ/ - кошка; anjing /andʒiŋ/ - собака; burung /buruŋ/ - птица; kuda /kuda/ - лошадь; ayam /ajam/ - курица; bebek /bebek/ - утка; sapi /sapi/ - корова; kambing /kambiŋ/ - коза
-   - ular /ular/ - змея; harimau /harimau/ - тигр; gajah /ɡadʒah/ - слон; monyet /moɲet/ - обезьяна; buaya /buaja/ - крокодил; kura-kura /kura-kura/ - черепаха
+   - lapar /lapar/ - голодный; haus /haus/ - испытывающий жажду
+
+7. Погода и природа:
    - cuaca /tʃuatʃa/ - погода; panas /panas/ - жаркий; dingin /diŋin/ - холодный; sejuk /sedʒuk/ - прохладный; cerah /tʃerah/ - ясный; mendung /mənduŋ/ - пасмурный; lembab /lembab/ - влажный
    - angin /aŋin/ - ветер; awan /awan/ - облако; musim /musim/ - сезон; iklim /iklim/ - климат; suhu /suhu/ - температура; gempa /ɡəmpa/ - землетрясение; topan /topan/ - тайфун; banjir /bandʒir/ - наводнение`,
       examples: [
@@ -1104,12 +1103,12 @@ export const lessons: Lesson[] = [
    - roti /roti/ - хлеб; sayur /sajur/ - овощи; buah /buah/ - фрукты
    - daging /daɡiŋ/ - мясо; ikan /ikan/ - рыба; telur /təlur/ - яйцо
 
-4. Приготовление еды (masak /masak/) и вкусы:
+4. Приготовление еды (masak /masak/), вкусы и аппетит:
    - goreng /ɡoreŋ/ - жарить, жареный (nasi goreng, ayam goreng)
    - rebus /rəbus/ - варить, варёный (telur rebus)
    - bakar /bakar/ - жарить на углях, запекать (ikan bakar)
    - enak /enak/ - вкусный; manis /manis/ - сладкий; asin /asin/ - солёный; pedas /pədas/ - острый; pahit /pahit/ - горький
-   - lapar /lapar/ - голодный; haus /haus/ - испытывающий жажду; sakit /sakit/ - больной; hujan /hudʒan/ - дождь`,
+   - lapar /lapar/ - голодный; haus /haus/ - испытывающий жажду`,
       examples: [
         { indonesian: "Saya lapar jadi saya mau pesan nasi goreng dan teh manis", russian: "Я голоден, поэтому хочу заказать жареный рис и сладкий чай" },
         { indonesian: "Dia tidak datang karena hujan sangat deras dan dia sakit", russian: "Он не пришёл, потому что дождь очень сильный и он заболел" },
