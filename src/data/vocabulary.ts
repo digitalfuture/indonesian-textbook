@@ -10104,7 +10104,7 @@ export const vocabulary: DictionaryWord[] = [
     "id": 341,
     "word": "ibu",
     "pronunciation": "/ibu/",
-    "translation": "мать, мама; госпожа (обращение)",
+    "translation": "мать, мама; госпожа, Вы (сокр. Bu — основное обращение к женщине)",
     "category": "noun",
     "frequency": 341,
     "examples": [
@@ -10113,11 +10113,19 @@ export const vocabulary: DictionaryWord[] = [
         "translation": "Моя мама"
       },
       {
+        "sentence": "Terima kasih, Bu!",
+        "translation": "Спасибо! (вежливое обращение к женщине)"
+      },
+      {
         "sentence": "Ibu guru",
         "translation": "Госпожа учитель"
       }
     ],
     "wordFamily": [
+      {
+        "word": "Bu",
+        "translation": "госпожа, Вы (сокращённое вежливое обращение к женщине)"
+      },
       {
         "word": "keibuan",
         "translation": "материнский"
@@ -10135,21 +10143,29 @@ export const vocabulary: DictionaryWord[] = [
   {
     "id": 342,
     "word": "bapak",
-    "pronunciation": "/bapak/",
-    "translation": "отец, папа; господин (обращение)",
+    "pronunciation": "/bapaʔ/",
+    "translation": "отец, папа; господин, Вы (сокр. Pak — основное обращение к мужчине)",
     "category": "noun",
     "frequency": 342,
     "examples": [
       {
-        "sentence": "Bapak saya",
-        "translation": "Мой отец"
+        "sentence": "Terima kasih, Pak!",
+        "translation": "Спасибо! (вежливое обращение к мужчине)"
       },
       {
-        "sentence": "Ini bapak saya",
-        "translation": "Это мой отец"
+        "sentence": "Pak mau ke mana?",
+        "translation": "Куда Вы направляетесь? (к мужчине)"
+      },
+      {
+        "sentence": "Bapak saya",
+        "translation": "Мой отец"
       }
     ],
     "wordFamily": [
+      {
+        "word": "Pak",
+        "translation": "господин, Вы (сокращённое вежливое обращение к мужчине)"
+      },
       {
         "word": "kebapakan",
         "translation": "отцовский"
