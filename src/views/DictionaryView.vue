@@ -628,10 +628,10 @@ onUnmounted(() => {
         {{ $t('dictionary.description.' + langStore.targetLang) }}
       </p>
 
-      <div class="dictionary-stats">
+      <div v-if="viewMode !== 'thematic'" class="dictionary-stats">
         <div class="stat-pill-box">
           <span class="stat-value">{{ stats.total }}</span>
-          <span class="stat-label">{{ $t('dictionary.stats.total') }}</span>
+          <span class="stat-label">{{ $t('dictionary.stats.coreTotal') }}</span>
         </div>
         <div class="stat-pill-box">
           <span class="stat-value teal">{{ stats.learned }}</span>
@@ -640,6 +640,21 @@ onUnmounted(() => {
         <div class="stat-pill-box">
           <span class="stat-value amber">{{ stats.favorite }}</span>
           <span class="stat-label">{{ $t('dictionary.stats.favorite') }}</span>
+        </div>
+      </div>
+
+      <div v-else class="dictionary-stats">
+        <div class="stat-pill-box">
+          <span class="stat-value">{{ thematicDictionaries.length }}</span>
+          <span class="stat-label">{{ $t('dictionary.stats.themesCount') }}</span>
+        </div>
+        <div class="stat-pill-box">
+          <span class="stat-value">{{ totalThematicStats.total }}</span>
+          <span class="stat-label">{{ $t('dictionary.stats.thematicTotal') }}</span>
+        </div>
+        <div class="stat-pill-box">
+          <span class="stat-value teal">{{ totalThematicStats.learned }}</span>
+          <span class="stat-label">{{ $t('dictionary.stats.learned') }}</span>
         </div>
       </div>
     </header>
@@ -653,7 +668,7 @@ onUnmounted(() => {
         type="button"
       >
         <i class="pi pi-list"></i>
-        <span>{{ $t('dictionary.modes.listShort') }}</span>
+        <span>{{ $t('dictionary.modes.coreShort', { count: stats.total }) }}</span>
       </button>
       <button
         class="mode-btn"
