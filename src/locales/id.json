@@ -393,6 +393,7 @@
   "dictionary.thematic.wordsCount": "{count} kata",
   "dictionary.thematic.learnedProgress": "Dipelajari {learned} dari {total}",
   "dictionary.thematic.coreBadge": "Dasar 500",
+  "dictionary.thematic.coreLinkTitle": "Kata ini juga ada di kamus frekuensi «Dasar 500» — buka kartunya",
   "dictionary.thematic.photoBadge": "Dengan Foto",
   "dictionary.thematic.allThemesTotal": "Total kata tematik: {total} · Dipelajari: {learned}",
   "sound.speed": "Kecepatan suara",

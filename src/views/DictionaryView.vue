@@ -48,6 +48,14 @@ const coreWordSet = computed(
   () => new Set(vocabulary.value.map((w) => w.word.toLowerCase())),
 );
 
+const coreWordIdMap = computed(
+  () => new Map(vocabulary.value.map((w) => [w.word.toLowerCase(), w.id])),
+);
+
+function coreWordId(word: string): number | undefined {
+  return coreWordIdMap.value.get(word.toLowerCase());
+}
+
 const viewMode = ref<"list" | "flashcards" | "thematic">(
   route.query.mode === "flashcards"
     ? "flashcards"
@@ -743,9 +751,15 @@ onUnmounted(() => {
                 <button class="theme-origin-pill" @click="openTheme(item.themeId)" type="button">
                   {{ item.themeIcon }} {{ item.themeTitle }}
                 </button>
-                <span v-if="coreWordSet.has(item.word.toLowerCase())" class="core-badge">
-                  {{ $t('dictionary.thematic.coreBadge') }}
-                </span>
+                <button
+                  v-if="coreWordId(item.word)"
+                  class="core-badge core-link"
+                  @click="navigateToWord(coreWordId(item.word)!)"
+                  :title="$t('dictionary.thematic.coreLinkTitle')"
+                  type="button"
+                >
+                  {{ $t('dictionary.thematic.coreBadge') }} →
+                </button>
               </div>
               <div v-if="item.example" class="tw-example">
                 <span class="tw-ex-id">{{ item.example.sentence }}</span>
@@ -929,8 +943,15 @@ onUnmounted(() => {
                 </button>
               </div>
               <p class="tw-translation">{{ item.translation }}</p>
-              <div v-if="coreWordSet.has(item.word.toLowerCase())" class="tw-badges">
-                <span class="core-badge">{{ $t('dictionary.thematic.coreBadge') }}</span>
+              <div v-if="coreWordId(item.word)" class="tw-badges">
+                <button
+                  class="core-badge core-link"
+                  @click="navigateToWord(coreWordId(item.word)!)"
+                  :title="$t('dictionary.thematic.coreLinkTitle')"
+                  type="button"
+                >
+                  {{ $t('dictionary.thematic.coreBadge') }} →
+                </button>
               </div>
               <p v-if="item.note" class="tw-note">{{ item.note }}</p>
               <div v-if="item.example" class="tw-example">
@@ -2668,6 +2689,21 @@ onUnmounted(() => {
 .theme-origin-pill:hover {
   border-color: var(--primary);
   color: var(--primary);
+}
+
+.core-badge {
+  border: none;
+  font-family: inherit;
+}
+
+.core-link {
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.core-link:hover {
+  background: var(--primary-solid);
+  color: var(--primary-on-solid);
 }
 
 .core-badge {

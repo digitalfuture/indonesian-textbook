@@ -455,6 +455,13 @@ export const thematicDictionariesId: ThematicDictionary[] = [
     descriptionRu: "Оплата, скидки, банковские термины, смартфоны, интернет и удалённая работа",
     descriptionId: "Pembayaran, diskon, perbankan, gawai, internet, dan pekerjaan",
     words: [
+      { key: "tech_money:uang", word: "uang", pronunciation: "/uaŋ/", translation: "деньги", example: { sentence: "Uang saya tinggal sedikit", translation: "У меня осталось мало денег" } },
+      { key: "tech_money:harga", word: "harga", pronunciation: "/harɡa/", translation: "цена, стоимость", example: { sentence: "Berapa harganya?", translation: "Сколько это стоит?" } },
+      { key: "tech_money:bayar", word: "bayar", pronunciation: "/bajar/", translation: "платить, оплачивать", example: { sentence: "Saya mau bayar sekarang", translation: "Я хочу оплатить сейчас" } },
+      { key: "tech_money:beli", word: "beli", pronunciation: "/bəli/", translation: "покупать", example: { sentence: "Saya mau beli kartu SIM", translation: "Я хочу купить SIM-карту" } },
+      { key: "tech_money:jual", word: "jual", pronunciation: "/dʒual/", translation: "продавать", example: { sentence: "Toko ini jual HP bekas", translation: "Этот магазин продаёт б/у телефоны" } },
+      { key: "tech_money:murah", word: "murah", pronunciation: "/murah/", translation: "дешёвый", example: { sentence: "Di pasar harganya lebih murah", translation: "На рынке цены дешевле" } },
+      { key: "tech_money:mahal", word: "mahal", pronunciation: "/mahal/", translation: "дорогой", example: { sentence: "Ini terlalu mahal, bisa kurang?", translation: "Это слишком дорого, можно дешевле?" } },
       { key: "tech_money:rupiah", word: "rupiah", pronunciation: "/rupiah/", translation: "рупия (валюта Индонезии)", example: { sentence: "Harganya lima puluh ribu rupiah", translation: "Цена пятьдесят тысяч рупий" } },
       { key: "tech_money:tunai", word: "tunai", pronunciation: "/tunai/", translation: "наличные", example: { sentence: "Hanya menerima uang tunai", translation: "Принимают только наличные" } },
       { key: "tech_money:kembalian", word: "kembalian", pronunciation: "/kəmbalian/", translation: "сдача (деньги)", example: { sentence: "Ini uang kembaliannya", translation: "Вот ваша сдача" } },
