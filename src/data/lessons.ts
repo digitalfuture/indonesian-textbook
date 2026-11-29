@@ -37,14 +37,15 @@ export const lessons: Lesson[] = [
 - Indonesia /indonəsia/ - Индонезия
 
 Вежливые слова и полезные выражения:
-- Terima kasih /tərima kasih/ - Спасибо (букв. "примите любовь/благодарность")
+- Terima kasih /tərima kasih/ - Спасибо (Terima kasih banyak - Большое спасибо; banyak - много)
 - terima /tərima/ - принимать, получать
 - Sama-sama /sama-sama/ - Пожалуйста / не за что / взаимно (букв. "одинаково")
-- tolong /toloŋ/ - пожалуйста (при просьбе), помогите
+- tolong /toloŋ/ - пожалуйста (при просьбе), помогите (tolong bantu saya - помогите мне; bantu - помогать)
 - maaf /maaf/ - извините, простите
-- silakan /silakan/ - пожалуйста (приглашение к действию: Silakan masuk)
+- silakan /silakan/ - пожалуйста (приглашение: Silakan masuk - входите, silakan duduk - садитесь)
 - ya /ya/ - да
 - tidak /tidaʔ/ - нет, не
+- dan /dan/ - и (союз для соединения слов и фраз)
 - apa /apa/ - что (вопросительная частица)
 - Apa kabar? /apa kabar/ - Как дела? (букв. "что за новости?")
 - kabar /kabar/ - новости, дела
@@ -136,12 +137,14 @@ export const lessons: Lesson[] = [
 - teman /təman/ - друг, товарищ
 
 Профессии и работа:
+Перед профессией часто ставится счётное слово seorang /səoraŋ/ («один человек», на русский не переводится: Dia seorang dokter — Он врач).
 - guru /ɡuru/ - учитель, преподаватель
+- siswa /siswa/ - ученик, школьник
+- mahasiswa /mahasiswa/ - студент (университета)
 - dokter /dɔktər/ - врач, доктор
 - perawat /pərawat/ - медсестра, медбрат
-- mahasiswa /mahasiswa/ - студент (университета)
 - polisi /polisi/ - полицейский
-- supir /supir/ - водитель, шофёр
+- supir /supir/, sopir /sopir/ - водитель, шофёр
 - koki /koki/ - повар
 - petani /pətani/ - фермер, крестьянин
 - nelayan /nəlajan/ - рыбак
@@ -158,22 +161,22 @@ export const lessons: Lesson[] = [
 - rumah dia /rumah dia/ - его/её дом
 - teman saya /təman saja/ - мои друзья / мой друг`,
       examples: [
-        { indonesian: "Saya mahasiswa", russian: "Я студент" },
-        { indonesian: "Selamat pagi, Pak! Pak mau ke mana?", russian: "Доброе утро! Куда Вы направляетесь? (к мужчине)" },
+        { indonesian: "Saya mahasiswa, dia siswa", russian: "Я студент, а он школьник" },
+        { indonesian: "Selamat pagi, Pak! Ini teman saya", russian: "Доброе утро, господин! Это мой друг" },
         { indonesian: "Terima kasih, Bu! Ini buku Ibu?", russian: "Спасибо! Это Ваша книга? (к женщине)" },
-        { indonesian: "Dia dokter, bukan perawat", russian: "Он врач, а не медбрат" },
+        { indonesian: "Dia seorang dokter dan saya seorang guru", russian: "Он врач, а я учитель" },
         { indonesian: "Beliau guru saya", russian: "Он (уважительно) мой учитель" },
         { indonesian: "Ini buku teman saya", russian: "Это книга моего друга" },
         { indonesian: "Bapak saya seorang pengusaha", russian: "Мой отец — предприниматель" },
-        { indonesian: "Ibu bekerja sebagai karyawan", russian: "Мама работает сотрудницей" },
+        { indonesian: "Ibu saya seorang karyawan", russian: "Моя мама — сотрудница компании" },
         { indonesian: "Supir itu teman kami", russian: "Тот водитель — наш друг" },
-        { indonesian: "Kakek sudah pensiun", russian: "Дедушка уже на пенсии" },
+        { indonesian: "Beliau pensiun", russian: "Он (уважительно) на пенсии" },
       ],
       keyPoints: [
-        "Обращения Pak (к мужчине) и Bu (к женщине) — в живой речи почти всегда заменяют официальное 'Anda' (Terima kasih, Pak — Спасибо; Pak dari mana? — Откуда Вы?)",
+        "Обращения Pak (к мужчине) и Bu (к женщине) — в живой речи почти всегда заменяют официальное 'Anda' (Terima kasih, Pak — Спасибо; Ini buku Ibu? — Это Ваша книга?)",
         "Личное местоимение как подлежащее — глагол-связка 'быть' не нужен (Saya siswa — Я ученик, Dia guru — Он учитель)",
         "Притяжательность — местоимение ставится сразу после существительного (buku saya — моя книга, rumah dia — его дом)",
-        "Два вида 'мы' — 'kita' включает собеседника, 'kami' исключает его (Kita belajar — Мы вместе учимся, Kami dari Indonesia — Мы из Индонезии)",
+        "Два вида 'мы' — 'kita' включает собеседника, 'kami' исключает его (Kita teman — Мы с вами друзья, Kami dari Indonesia — Мы из Индонезии)",
         "Указательные местоимения ini (этот/это) и itu (тот/то) — ставятся в начале или после слова (Ini buku saya — Это моя книга)",
       ],
     },
@@ -203,10 +206,11 @@ export const lessons: Lesson[] = [
 - mengerti /məŋərti/ - понимать
 - bicara /bitʃara/ - говорить, разговаривать
 - dengar /dəŋar/ - слушать, слышать
-- membaca /məmbatʃa/ - читать, прочитать
+- baca /batʃa/, membaca /məmbatʃa/ - читать, прочитать
 - menulis /mənulis/ - писать, написать
 - belajar /bəladʒar/ - учиться, изучать
 - ajar /adʒar/ - учить, обучать
+- tanya /taɲa/ - спрашивать, задавать вопрос
 - pikir /pikir/ - думать
 - ingat /iŋat/ - помнить, вспоминать
 - lupa /lupa/ - забывать
@@ -253,6 +257,10 @@ export const lessons: Lesson[] = [
 - ada /ada/ - есть, имеется, существовать
 - saya mau /saja mau/ - я хочу, я собираюсь
 - sendiri /səndiri/ - сам, самостоятельно
+- besok /besok/ - завтра (наречие времени — глагол при этом не меняется)
+- bahasa /bahasa/ - язык (bahasa Indonesia - индонезийский язык)
+- pintu /pintu/ - дверь
+- pasar /pasar/ - рынок
 - nasi /nasi/ - варёный рис
 - air /air/ - вода
 - ikan /ikan/ - рыба`,
@@ -264,12 +272,12 @@ export const lessons: Lesson[] = [
         { indonesian: "Mereka jalan-jalan sore", russian: "Они гуляют вечером" },
         { indonesian: "Tolong buka pintu itu", russian: "Пожалуйста, открой ту дверь" },
         { indonesian: "Saya mau beli ikan di pasar", russian: "Я хочу купить рыбу на рынке" },
-        { indonesian: "Jangan lupa bawa air minum", russian: "Не забудь взять питьевую воду" },
+        { indonesian: "Saya lupa bawa air minum", russian: "Я забыл взять питьевую воду" },
       ],
       keyPoints: [
         "Порядок слов SVO — Подлежащее + Сказуемое + Дополнение (Saya makan nasi — Я ем рис)",
         "Глаголы не спрягаются — форма слова не меняется по лицам и числам (Saya makan — я ем, Mereka datang — они приходят)",
-        "Отрицание с 'tidak' — ставится перед глаголом или свойством (Saya tidak pergi — Я не иду, Tidak besar — Не большой)",
+        "Отрицание с 'tidak' — ставится перед глаголом или качеством (Saya tidak pergi — Я не иду, Saya tidak tahu — Я не знаю)",
         "Время действия через контекст и наречия — форма глагола не требует окончаний (Mereka datang besok — Они придут завтра)",
       ],
     },
@@ -321,6 +329,7 @@ export const lessons: Lesson[] = [
 - begitu /bəɡitu/ - так, таким образом
 - ataukah /ataukah/ - или же (в вопросах с выбором)
 - entah /əntah/ - неизвестно, не знаю (Entah di mana - Неизвестно где)
+- harga /harɡa/ - цена, стоимость (Berapa harganya? - Сколько это стоит?)
 
 Построение вопросов:
 Вопросительное слово обычно ставится в начале предложения либо на месте члена предложения, к которому задаётся вопрос.
@@ -394,13 +403,15 @@ export const lessons: Lesson[] = [
 - bisa jadi /bisa dʒadi/ - может быть, возможно
 - sama /sama/ - с, вместе; одинаковый
 
-Слова и эмоции, частые с запретом jangan:
+Слова и эмоции, частые с запретом jangan и отрицаниями:
 - lupa /lupa/ - забывать (Jangan lupa! - Не забудь!)
 - sedih /sədih/ - грустный, печальный (Jangan sedih! - Не грусти!)
 - marah /marah/ - сердитый, злой (Jangan marah! - Не сердись!)
 - takut /takut/ - бояться, страшный (Jangan takut! - Не бойся!)
 - masalah /masalah/ - проблема (bukan masalah - не проблема)
-- siap /siap/ - готовый (belum siap - ещё не готов)`,
+- siap /siap/ - готовый (belum siap - ещё не готов)
+- semua /səmua/ - все, всё (Semua datang kecuali dia - Все пришли, кроме него)
+- kopi /kopi/ - кофе; gula /ɡula/ - сахар (Kopi ini tanpa gula - Этот кофе без сахара)`,
       examples: [
         { indonesian: "Saya tidak mengerti bahasa ini", russian: "Я не понимаю этот язык" },
         { indonesian: "Ini bukan buku saya", russian: "Это не моя книга" },
@@ -416,7 +427,7 @@ export const lessons: Lesson[] = [
         "bukan — отрицание существительных и сущности (Ini bukan masalah — Это не проблема, Dia bukan guru — Он не учитель)",
         "belum — ещё не произошло, но ожидается (Saya belum siap — Я ещё не готов, belum pernah — ещё ни разу)",
         "jangan — запретительное повеление (Jangan lupa! — Не забудь!, Jangan takut! — Не бойся!)",
-        "tidak ada / tanpa / kecuali — отсутствие и исключение (tidak ada uang — нет денег, tanpa masalah — без проблем, semua kecuali saya — все кроме меня)",
+        "tidak ada / tanpa / kecuali — отсутствие и исключение (tidak ada orang — нет людей, tanpa gula — без сахара, semua kecuali saya — все кроме меня)",
       ],
     },
     exercises: [17, 18, 19, 20, 1017, 1018, 1019, 1020],
@@ -493,8 +504,8 @@ export const lessons: Lesson[] = [
         { indonesian: "Kakak laki-laki saya tinggal sendiri", russian: "Мой старший брат живёт отдельно (сам)" },
         { indonesian: "Buku ini untuk anak perempuan dia", russian: "Эта книга для его дочери" },
         { indonesian: "Kita belajar bersama teman", russian: "Мы учимся вместе с другом" },
-        { indonesian: "Semua anggota keluarga punya tugas masing-masing", russian: "У всех членов семьи есть свои отдельные задачи" },
-        { indonesian: "Kakek dan nenek membaca buku tentang sejarah", russian: "Дедушка и бабушка читают книгу об истории" },
+        { indonesian: "Semua saudara saya punya rumah sendiri", russian: "У всех моих братьев и сестёр есть свой дом" },
+        { indonesian: "Kakek dan nenek membaca buku di rumah", russian: "Дедушка и бабушка читают книгу дома" },
       ],
       keyPoints: [
         "Существительное + обладатель — базовый порядок притяжания (buku saya — моя книга, rumah bapak — дом отца)",
@@ -571,18 +582,19 @@ export const lessons: Lesson[] = [
    - meter /meter/ - метр
    - liter /litər/ - литр
    - derajat /dəradʒat/ - градус
-   - uang /uaŋ/ - деньги
+   - uang /uaŋ/ - деньги; rupiah /rupiah/ - рупия (валюта Индонезии)
+   - butuh /butuh/ - нуждаться, нужно (Saya butuh sedikit uang - Мне нужно немного денег)
    - orang /oraŋ/ - человек (классификатор людей: tiga orang)
    - berapa /bərapa/ - сколько`,
       examples: [
         { indonesian: "Saya punya dua ratus ribu rupiah", russian: "У меня двести тысяч рупий" },
         { indonesian: "Ini buku pertama saya", russian: "Это моя первая книга" },
         { indonesian: "Dia minum satu setengah liter air", russian: "Он выпил полтора (один с половиной) литра воды" },
-        { indonesian: "Ada tiga orang di dalam mobil", russian: "В машине три человека" },
+        { indonesian: "Ada tiga orang di rumah", russian: "В доме три человека" },
         { indonesian: "Berapa total jumlah uang ini?", russian: "Какова общая сумма этих денег?" },
         { indonesian: "Saya mau beli dua kilo ikan", russian: "Я хочу купить два килограмма рыбы" },
-        { indonesian: "Suhu hari ini tiga puluh derajat", russian: "Температура сегодня тридцать градусов" },
-        { indonesian: "Uang saya kurang sedikit", russian: "Моих денег немного не хватает" },
+        { indonesian: "Air ini tiga puluh derajat", russian: "Эта вода тридцать градусов" },
+        { indonesian: "Saya butuh sedikit uang", russian: "Мне нужно немного денег" },
       ],
       keyPoints: [
         "Регулярное образование чисел — разряды belas (11–19), puluh (десятки), ratus (сотни), ribu (тысячи), juta (миллионы)",
@@ -642,12 +654,15 @@ export const lessons: Lesson[] = [
    - jam sepuluh lewat seperempat /dʒam səpuluh lewat səpərəmpat/ - 10:15 (четверть одиннадцатого)
 
 5. Временные ориентиры и наречия:
+   - waktu /waktu/ - время (waktu sarapan - время завтракать)
+   - pada /pada/ - в, на (предлог времени: pada hari Senin, pada awal bulan)
    - sekarang /səkaraŋ/ - сейчас, теперь
    - kemarin /kəmarin/ - вчера
    - besok /besok/ - завтра
    - nanti /nanti/ - потом, позже
    - dulu /dulu/ - раньше, сначала
    - lalu /lalu/ - потом, затем; прошлый (minggu lalu - прошлая неделя)
+   - depan /dəpan/ - следующий, будущий (bulan depan - следующий месяц, minggu depan - следующая неделя)
    - tiap /tiap/, setiap /sətiap/ - каждый (setiap hari - каждый день)
    - kali /kali/ - раз (tiga kali sehari - три раза в день)
 
@@ -662,9 +677,9 @@ export const lessons: Lesson[] = [
         { indonesian: "Besok saya bangun pagi jam enam", russian: "Завтра я проснусь рано утром в шесть часов" },
         { indonesian: "Setiap hari kami makan siang jam satu", russian: "Каждый день мы обедаем в час дня" },
         { indonesian: "Nanti malam kita makan malam bersama", russian: "Позже вечером мы поужинаем вместе" },
-        { indonesian: "Dulu dia tinggal di sini, lalu pindah", russian: "Раньше он жил здесь, затем переехал" },
+        { indonesian: "Dulu dia tinggal di sini, lalu pergi", russian: "Раньше он жил здесь, затем уехал" },
         { indonesian: "Pada awal bulan depan saya cuti", russian: "В начале следующего месяца я в отпуске" },
-        { indonesian: "Bulan dan matahari sangat indah", russian: "Луна и солнце очень красивы" },
+        { indonesian: "Minggu lalu kami libur dua hari", russian: "На прошлой неделе у нас было два выходных" },
       ],
       keyPoints: [
         "Дни недели — употребляются со словом 'hari' или самостоятельно (hari Senin — понедельник, hari Minggu — воскресенье)",
@@ -710,7 +725,7 @@ export const lessons: Lesson[] = [
 5. Временные ориентиры прошлого и частотность:
    - kemarin /kəmarin/ - вчера
    - dulu /dulu/ - раньше, прежде, сначала (Dulu saya tinggal di Bandung - Раньше я жил в Бандунге)
-   - lalu /lalu/ - прошлый; затем, потом (minggu lalu - прошлая неделя, bulan lalu - прошлый месяц)
+   - lalu /lalu/ - прошлый; затем, потом (minggu lalu - прошлая неделя, masa lalu - прошлое)
    - selalu /səlalu/ - всегда, постоянно
    - sering /səriŋ/ - часто (основное повседневное слово)
    - acap kali /atʃap kali/ - часто, нередко (книжное/литературное)
@@ -759,23 +774,24 @@ export const lessons: Lesson[] = [
    - Mereka masih kerja /məreka masih kərdʒa/ - Они всё ещё работают
    - Apa kamu masih di sini? /apa kamu masih di sini/ - Ты всё ещё здесь?
 
-4. Повседневные действия, гигиена и быт:
+4. Повседневные действия, места и быт:
    - kerja /kərdʒa/, bekerja /bəkərdʒa/ - работать, работа
-   - rapat /rapat/ - собрание, совещание
+   - rapat /rapat/ - собрание, совещание; kantor /kantor/ - офис
    - tidur /tidur/ - спать
-   - mandi /mandi/ - купаться, принимать душ
+   - mandi /mandi/ - купаться, принимать душ (kamar mandi - ванная; kamar - комната)
    - cuci /tʃutʃi/ - мыть, стирать (cuci tangan - мыть руки)
    - bersihkan /bərsihkan/ - чистить, наводить порядок
    - beres /beres/ - в порядке, сделано, готово
-   - pakai /pakai/ - надевать, носить, использовать
+   - pakai /pakai/ - надевать, носить, использовать; baju /badʒu/ - одежда, рубашка
    - lepas /ləpas/ - снимать (одежду), отпускать
-   - ganti /ɡanti/ - менять, заменять, переодеваться
+   - ganti /ɡanti/ - менять, заменять, переодеваться (ganti baju - переодеваться)
    - simpan /simpan/ - сохранять, убирать на место
    - antar /antar/ - провожать, отвозить
-   - jemput /dʒəmput/ - встречать, забирать
+   - jemput /dʒəmput/ - встречать, забирать (di sekolah - в школе; sekolah - школа)
    - berangkat /bəraŋkat/ - отправляться, уезжать
    - pulang /pulaŋ/ - возвращаться домой
-   - siap /siap/ - готовый, готов`,
+   - siap /siap/ - готовый, готов
+   - sambil /sambil/ - одновременно, делая что-то параллельно (baca buku sambil menunggu - читать в ожидании)`,
       examples: [
         { indonesian: "Saya sedang cuci tangan sekarang", russian: "Я сейчас мою руки" },
         { indonesian: "Dia lagi masak untuk makan malam", russian: "Она сейчас готовит на ужин" },
@@ -826,6 +842,8 @@ export const lessons: Lesson[] = [
    - nanti /nanti/ - потом, позже, скоро (nanti malam - сегодня вечером)
    - minggu /miŋɡu/ - неделя (minggu depan / minggu yang akan datang - следующая неделя)
    - kapan-kapan /kapan-kapan/ - когда-нибудь, при случае, в другой раз
+   - tepat waktu /təpat waktu/ - вовремя, точно в срок (tepat - точный)
+   - pindah /pindah/ - переезжать, перемещаться
 
 5. Выражение вероятности и возможности в будущем:
    - mungkin /muŋkin/ - возможно, может быть
@@ -883,13 +901,13 @@ export const lessons: Lesson[] = [
    - Boleh saya minum kopi ini? /boleh saja minum kopi ini/ - Можно мне выпить этот кофе?
    - Boleh /boleh/ - можно, разрешается`,
       examples: [
-        { indonesian: "Saya bisa berenang dan main di pantai", russian: "Я умею плавать и играть на пляже" },
-        { indonesian: "Saya mau minum kopi hangat", russian: "Я хочу выпить тёплого кофе" },
+        { indonesian: "Saya bisa berenang dan main di rumah", russian: "Я умею плавать и играть дома" },
+        { indonesian: "Saya mau minum kopi tanpa gula", russian: "Я хочу выпить кофе без сахара" },
         { indonesian: "Kamu harus tidur, besok harus bangun pagi", russian: "Ты должен спать, завтра нужно проснуться рано" },
         { indonesian: "Dia ingin belajar bahasa baru", russian: "Он хочет изучать новый язык" },
         { indonesian: "Bisa tolong bantu saya?", russian: "Не могли бы вы мне помочь?" },
         { indonesian: "Boleh saya makan di sini?", russian: "Можно мне поесть здесь?" },
-        { indonesian: "Anak-anak mau main bersama di luar", russian: "Дети хотят играть вместе на улице" },
+        { indonesian: "Anak-anak mau main bersama di sini", russian: "Дети хотят играть здесь вместе" },
         { indonesian: "Kita harus datang tepat waktu", russian: "Мы должны прийти вовремя" },
       ],
       keyPoints: [
@@ -949,32 +967,35 @@ export const lessons: Lesson[] = [
    - hijau /hidʒau/ - зелёный, kuning /kuniŋ/ - жёлтый
    - coklat /tʃoklat/ - коричневый, abu-abu /abu-abu/ - серый
    - baju /badʒu/ - одежда, рубашка; celana /tʃəlana/ - брюки
-   - sepatu /sepatu/ - обувь; topi /topi/ - шляпа/кепка; jaket /dʒaket/ - куртка; kaus /kaus/ - футболка
+   - sepatu /sepatu/ - обувь; topi /topi/ - шляпа, кепка; jaket /dʒaket/ - куртка; kaus /kaus/ - футболка
 
 5. Характер, чувства и эмоции:
+   - merasa /mərasa/ - чувствовать, ощущать (merasa capek - чувствовать усталость)
    - senang /sənaŋ/, gembira /ɡəmbira/ - радостный, весёлый
    - sedih /sədih/ - грустный; marah /marah/ - сердитый; takut /takut/ - напуганный
-   - capek /tʃapek/ - усталый; cemas /tʃəmas/ - тревожный; kaget /kaɡet/ - удивлённый
+   - capek /tʃapek/, lelah /ləlah/ - усталый; cemas /tʃəmas/ - тревожный; kaget /kaɡet/ - удивлённый
    - bangga /baŋɡa/ - гордый; malu /malu/ - стеснительный, стыдный; heran /heran/ - поражённый
+   - lucu /lutʃu/ - смешной, милый; tenang /tənaŋ/ - спокойный
    - pintar /pintar/ - умный; bodoh /bodoh/ - глупый
    - rajin /radʒin/ - прилежный; malas /malas/ - ленивый
    - baik hati /baiʔ hati/ - добрый; jahat /dʒahat/ - злой; sabar /sabar/ - терпеливый; berani /bərani/ - смелый
 
 6. Вкусы и ощущения:
    - enak /enak/ - вкусный; manis /manis/ - сладкий; asin /asin/ - солёный; pedas /pədas/ - острый; pahit /pahit/ - горький
-   - lapar /lapar/ - голодный; haus /haus/ - испытывающий жажду
+   - hangat /haŋat/ - тёплый; lapar /lapar/ - голодный; haus /haus/ - испытывающий жажду
 
 7. Погода и природа:
    - cuaca /tʃuatʃa/ - погода; panas /panas/ - жаркий; dingin /diŋin/ - холодный; sejuk /sedʒuk/ - прохладный; cerah /tʃerah/ - ясный; mendung /mənduŋ/ - пасмурный; lembab /lembab/ - влажный
-   - angin /aŋin/ - ветер; awan /awan/ - облако; musim /musim/ - сезон; iklim /iklim/ - климат; suhu /suhu/ - температура; gempa /ɡəmpa/ - землетрясение; topan /topan/ - тайфун; banjir /bandʒir/ - наводнение`,
+   - langit /laŋit/ - небо; laut /laut/ - море; pantai /pantai/ - пляж; angin /aŋin/ - ветер; awan /awan/ - облако
+   - musim /musim/ - сезон; iklim /iklim/ - климат; suhu /suhu/ - температура; gempa /ɡəmpa/ - землетрясение; topan /topan/ - тайфун; banjir /bandʒir/ - наводнение`,
       examples: [
         { indonesian: "Mobil baru ini lebih cepat dan sangat bersih", russian: "Эта новая машина быстрее и очень чистая" },
         { indonesian: "Kucing putih itu sangat lucu dan manis", russian: "Та белая кошка очень милая и ласковая" },
-        { indonesian: "Makanan pedas ini enak sekali, tapi saya haus", russian: "Эта острая еда очень вкусная, но я хочу пить" },
+        { indonesian: "Makanan pedas ini enak sekali, dan saya haus", russian: "Эта острая еда очень вкусная, и я хочу пить" },
         { indonesian: "Hari ini cuaca cerah dan angin sejuk", russian: "Сегодня солнечная погода и прохладный ветер" },
-        { indonesian: "Gajah adalah binatang paling besar dan kuat", russian: "Слон — самое большое и сильное животное" },
+        { indonesian: "Langit biru dan laut sangat tenang hari ini", russian: "Небо голубое, а море сегодня очень спокойное" },
         { indonesian: "Dia rajin dan pintar, tidak pernah malas", russian: "Он прилежный и умный, никогда не ленится" },
-        { indonesian: "Baju merah ini murah, tapi jaket hitam itu mahal", russian: "Эта красная рубашка дешёвая, а та чёрная куртка дорогая" },
+        { indonesian: "Baju merah ini murah, jaket hitam itu mahal", russian: "Эта красная рубашка дешёвая, а та чёрная куртка дорогая" },
         { indonesian: "Jangan takut dan tetap sabar", russian: "Не бойся и оставайся терпеливым" },
       ],
       keyPoints: [
@@ -1022,12 +1043,15 @@ export const lessons: Lesson[] = [
    - sudut /sudut/ - угол; tempat /tempat/ - место; posisi /posisi/ - положение
    - sini /sini/ - здесь, сюда; situ /situ/ - там (поблизости); sana /sana/ - вон там (далеко)
 
-3. Направления движения и городская среда:
-   - kiri /kiri/ - налево, левый; kanan /kanan/ - направо, правый; lurus /lurus/ - прямо
-   - dekat /dəkat/ - близко, рядом; jauh /dʒauh/ - далеко
-   - kota /kota/ - город; jalan /dʒalan/ - улица, дорога; kantor /kantor/ - офис; sekolah /sekolah/ - школа; pasar /pasar/ - рынок; rumah sakit /rumah sakit/ - больница
+3. Направления движения, город и ландшафт:
+   - belok /bəlok/ - поворачивать (belok kiri - повернуть налево, belok kanan - направо)
+   - kiri /kiri/ - налево, левый; kanan /kanan/ - направо, правый; lurus /lurus/, terus /tərus/ - прямо
+   - menuju /mənudʒu/ - направляться к; dekat /dəkat/ - близко, рядом; jauh /dʒauh/ - далеко; cukup /tʃukup/ - достаточно, довольно
+   - kota /kota/ - город; desa /desa/ - деревня; jalan /dʒalan/ - улица, дорога; jembatan /dʒəmbatan/ - мост; gedung /ɡəduŋ/ - здание; parkir /parkir/ - парковать, парковка
+   - kantor /kantor/ - офис; sekolah /sekolah/ - школа; pasar /pasar/ - рынок; rumah sakit /rumah sakit/ - больница; hotel /hotel/ - отель; meja /medʒa/ - стол
    - bank /bank/ - банк; toko /toko/ - магазин; apotek /apotek/ - аптека; stasiun /stasiun/ - вокзал; bandara /bandara/ - аэропорт; pelabuhan /pəlabuhan/ - порт
    - taman /taman/ - парк; masjid /masdʒid/ - мечеть; gereja /ɡeredʒa/ - церковь; restoran /restoran/ - ресторан
+   - gunung /ɡunuŋ/ - гора; sungai /suŋai/ - река
 
 4. Транспорт (kendaraan) и путешествия:
    - naik /naik/ - садиться (в транспорт), ехать на (naik bis, naik kereta)
@@ -1043,7 +1067,7 @@ export const lessons: Lesson[] = [
    - tentang /təntaŋ/ - о, про; terhadap /tərhadap/ - по отношению к
    - tanpa /tanpa/ - без; kecuali /kətʃuali/ - кроме, за исключением; melalui /məlalui/ - через, сквозь`,
       examples: [
-        { indonesian: "Saya pergi ke kantor naik motor karena jalan macet", russian: "Я еду в офис на мотоцикле, потому что на дороге пробка" },
+        { indonesian: "Saya pergi ke kantor naik motor, jalan macet", russian: "Я еду в офис на мотоцикле, на дороге пробка" },
         { indonesian: "Buku itu ada di atas meja di dalam kamar", russian: "Та книга на столе внутри комнаты" },
         { indonesian: "Dari bandara ke hotel cukup dekat, bisa jalan kaki", russian: "От аэропорта до гостиницы довольно близко, можно дойти пешком" },
         { indonesian: "Tolong belok ke kiri, lalu jalan lurus", russian: "Пожалуйста, поверните налево, затем идите прямо" },
@@ -1083,23 +1107,26 @@ export const lessons: Lesson[] = [
 
 1. Сочинительные и противительные союзы:
    - dan /dan/ - и (saya makan nasi dan minum air)
+   - juga /dʒuɡa/ - тоже, также (bukan saja enak, melainkan juga sehat)
    - atau /atau/, ataukah /ataukah/ - или, или же (mau kopi atau teh?)
    - tapi /tapi/, tetapi /tətapi/ - но, однако (dia pintar tapi malas)
    - melainkan /məlainkan/ - а (напротив) (bukan kopi melainkan teh)
    - bukan saja ... melainkan ... /bukan sadʒa ... məlainkan/ - не только ..., но и (напротив) ...
 
-2. Причинно-следственные и определительные союзы:
-   - karena /karəna/, sebab /səbab/ - потому что, так как (tidak datang karena hujan)
-   - jadi /dʒadi/ - поэтому, так что; становиться (saya sakit jadi tinggal di rumah)
+2. Причинно-следственные, условные, уступительные и определительные союзы:
+   - karena /karəna/, sebab /səbab/ - потому что, так как (tidak datang karena hujan; hujan - дождь)
+   - jadi /dʒadi/ - поэтому, так что; становиться (saya sakit jadi tinggal di rumah; sakit - больной)
+   - kalau /kalau/ - если (kalau kamu mau masak - если ты хочешь готовить)
+   - meskipun /məskipun/, walaupun /walaupun/ - хотя, несмотря на то что (meskipun pedas, sup ini enak)
    - yang /jaŋ/ - который, которая, то что (orang yang saya lihat; makanan yang enak)
    - begitu /bəɡitu/ - так, таким образом; как только (begitu dia datang)
    - lalu /lalu/ - затем, потом (makan dulu, lalu minum)
 
 3. В ресторане (restoran /restoran/), заказ и посуда:
-   - menu /mənu/ - меню; pesan /pəsan/ - заказывать, сообщение
+   - menu /mənu/ - меню; pesan /pəsan/ - заказывать, сообщение; porsi /porsi/ - порция
    - piring /piriŋ/ - тарелка; gelas /ɡəlas/ - стакан; sendok /sendok/ - ложка; garpu /ɡarpu/ - вилка
-   - makanan /makanan/ - еда; minuman /minuman/ - напиток
-   - kopi /kopi/ - кофе; teh /teh/ - чай; susu /susu/ - молоко; gula /ɡula/ - сахар; garam /ɡaram/ - соль
+   - makanan /makanan/ - еда; minuman /minuman/ - напиток; sup /sup/ - суп
+   - kopi /kopi/ - кофе; teh /teh/ - чай; susu /susu/ - молоко; gula /ɡula/ - сахар; garam /ɡaram/ - соль; cabai /tʃabai/ - перец чили
    - roti /roti/ - хлеб; sayur /sajur/ - овощи; buah /buah/ - фрукты
    - daging /daɡiŋ/ - мясо; ikan /ikan/ - рыба; telur /təlur/ - яйцо
 
@@ -1107,11 +1134,11 @@ export const lessons: Lesson[] = [
    - goreng /ɡoreŋ/ - жарить, жареный (nasi goreng, ayam goreng)
    - rebus /rəbus/ - варить, варёный (telur rebus)
    - bakar /bakar/ - жарить на углях, запекать (ikan bakar)
-   - enak /enak/ - вкусный; manis /manis/ - сладкий; asin /asin/ - солёный; pedas /pədas/ - острый; pahit /pahit/ - горький
+   - enak /enak/ - вкусный; manis /manis/ - сладкий; asin /asin/ - солёный; pedas /pədas/ - острый; pahit /pahit/ - горький; sehat /sehat/ - здоровый, полезный
    - lapar /lapar/ - голодный; haus /haus/ - испытывающий жажду`,
       examples: [
         { indonesian: "Saya lapar jadi saya mau pesan nasi goreng dan teh manis", russian: "Я голоден, поэтому хочу заказать жареный рис и сладкий чай" },
-        { indonesian: "Dia tidak datang karena hujan sangat deras dan dia sakit", russian: "Он не пришёл, потому что дождь очень сильный и он заболел" },
+        { indonesian: "Dia tidak datang karena hujan dan dia sakit", russian: "Он не пришёл, потому что шёл дождь и он заболел" },
         { indonesian: "Orang yang duduk di restoran itu memesan ikan bakar", russian: "Человек, который сидит в том ресторане, заказал рыбу на углях" },
         { indonesian: "Ini bukan saja enak, melainkan juga sehat", russian: "Это не только вкусно, но и полезно для здоровья" },
         { indonesian: "Tolong beri saya sendok, garpu, dan piring bersih", russian: "Пожалуйста, дайте мне ложку, вилку и чистую тарелку" },
