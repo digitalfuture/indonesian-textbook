@@ -1667,6 +1667,7 @@ onUnmounted(() => {
 .dictionary-view {
   max-width: 960px;
   margin: 0 auto;
+  overflow-x: clip;
 }
 
 .dictionary-header {
@@ -2980,6 +2981,153 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
+  .dictionary-header {
+    margin-bottom: 1.1rem;
+  }
+
+  .dictionary-description {
+    font-size: 0.9rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .dictionary-stats {
+    gap: 0.45rem;
+  }
+
+  .stat-pill-box {
+    padding: 0.35rem 0.7rem;
+    gap: 0.35rem;
+  }
+
+  .stat-value {
+    font-size: 0.95rem;
+  }
+
+  .stat-label {
+    font-size: 0.76rem;
+  }
+
+  .view-mode-toggle {
+    width: 100%;
+    max-width: 100%;
+    gap: 0.2rem;
+    padding: 0.25rem;
+    margin-bottom: 1.2rem;
+    box-sizing: border-box;
+  }
+
+  .view-mode-toggle .mode-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0.5rem 0.55rem;
+    font-size: 0.82rem;
+    gap: 0.3rem;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .thematic-intro-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+
+  .thematic-search-box {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .theme-detail-nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .theme-detail-nav > .btn {
+    align-self: flex-start;
+  }
+
+  .theme-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.1rem 0.1rem 0.35rem;
+    gap: 0.4rem;
+    scrollbar-width: none;
+  }
+
+  .theme-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .theme-pill {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.78rem;
+    padding: 0.36rem 0.72rem;
+  }
+
+  .theme-detail-header {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 1rem;
+    gap: 0.85rem;
+  }
+
+  .tdh-left {
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .tdh-left h2 {
+    font-size: 1.15rem;
+    line-height: 1.25;
+  }
+
+  .tdh-desc {
+    font-size: 0.84rem;
+  }
+
+  .theme-icon.lg {
+    width: 44px;
+    height: 44px;
+    font-size: 1.45rem;
+  }
+
+  .tdh-mode-toggle {
+    width: 100%;
+    display: flex;
+  }
+
+  .tdh-mode-toggle .mode-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 0.48rem 0.75rem;
+    font-size: 0.84rem;
+  }
+
+  .theme-list-controls {
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .theme-list-controls .search-box {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .theme-status-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .themes-grid,
+  .thematic-words-grid {
+    grid-template-columns: 1fr;
+  }
+
   .filters-row {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -2995,6 +3143,49 @@ onUnmounted(() => {
 
   .card-word {
     font-size: 1.55rem;
+  }
+
+  .flashcard-card {
+    height: 300px;
+  }
+
+  .flashcard-card.has-photo {
+    height: 380px;
+  }
+
+  .fc-dish-photo {
+    width: 165px;
+    height: 110px;
+  }
+
+  .flashcard-face {
+    padding: 2.6rem 1.1rem 2.3rem;
+  }
+
+  .direction-bar {
+    justify-content: center;
+  }
+
+  .direction-pills {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .view-mode-toggle .mode-btn {
+    padding: 0.48rem 0.42rem;
+    font-size: 0.78rem;
+    gap: 0.24rem;
+  }
+
+  .view-mode-toggle .mode-btn i {
+    display: none;
+  }
+
+  .mode-count-pill {
+    font-size: 0.68rem;
+    padding: 0.05rem 0.35rem;
   }
 }
 </style>
