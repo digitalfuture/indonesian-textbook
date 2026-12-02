@@ -391,7 +391,7 @@
   "dictionary.flashcards.sessionSummary": "Отмечено «Знаю»: {known} · Отправлено на повтор: {repeated}",
   "dictionary.modes.thematicShort": "Тематические",
   "dictionary.thematic.subtitle": "Отдельные тематические словари (животные, растения, страны, кухня, быт, сленг и др.) — не смешиваются с 500 базовыми словами курса.",
-  "dictionary.thematic.searchAll": "Поиск по всем тематическим словарям...",
+  "dictionary.thematic.searchAll": "Поиск по всем темам...",
   "dictionary.thematic.searchTheme": "Поиск в этой теме...",
   "dictionary.thematic.backToThemes": "Все темы",
   "dictionary.thematic.wordsCount": "{count} слов",

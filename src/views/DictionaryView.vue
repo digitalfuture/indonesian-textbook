@@ -2412,7 +2412,7 @@ onUnmounted(() => {
 .thematic-search-box {
   min-width: 260px;
   flex: 1;
-  max-width: 340px;
+  max-width: 380px;
 }
 
 .themes-grid {
