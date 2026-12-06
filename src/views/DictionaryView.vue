@@ -1609,8 +1609,9 @@ onUnmounted(() => {
       :visible="Boolean(previewPhotoWord)"
       @update:visible="(v: boolean) => { if (!v) previewPhotoWord = null; }"
       modal
+      dismissableMask
       :header="previewPhotoWord?.word || ''"
-      :style="{ width: '560px', maxWidth: '94vw' }"
+      :style="{ width: '860px', maxWidth: '94vw' }"
     >
       <div v-if="previewPhotoWord" class="photo-lightbox-body">
         <img
@@ -2961,13 +2962,15 @@ onUnmounted(() => {
 }
 
 .photo-lightbox-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
 }
 
 .lightbox-photo {
   width: 100%;
+  max-height: 68vh;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: var(--radius-md);
@@ -2977,10 +2980,19 @@ onUnmounted(() => {
 .lightbox-meta {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.65rem;
 }
 
 @media (max-width: 768px) {
+  .photo-lightbox-body {
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+  }
+
+  .lightbox-photo {
+    max-height: 46vh;
+  }
+
   .dictionary-header {
     margin-bottom: 1.1rem;
   }
