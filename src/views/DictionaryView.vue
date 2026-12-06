@@ -2970,12 +2970,17 @@ onUnmounted(() => {
   color: var(--muted);
 }
 
+.thematic-word-card .tw-example {
+  margin-top: auto;
+  padding-top: 0.55rem;
+}
+
 .photo-lightbox-body {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 1.25rem;
-  align-items: center;
+  align-items: end;
 }
 
 .lightbox-close-btn {
@@ -3015,7 +3020,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  padding-right: 1.8rem;
+  padding-top: 2.2rem;
 }
 
 @media (max-width: 768px) {
