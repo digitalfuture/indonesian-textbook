@@ -1610,10 +1610,19 @@ onUnmounted(() => {
       @update:visible="(v: boolean) => { if (!v) previewPhotoWord = null; }"
       modal
       dismissableMask
-      :header="previewPhotoWord?.word || ''"
+      :showHeader="false"
       :style="{ width: '860px', maxWidth: '94vw' }"
+      :contentStyle="{ padding: '1.25rem' }"
     >
       <div v-if="previewPhotoWord" class="photo-lightbox-body">
+        <button
+          class="lightbox-close-btn"
+          @click="previewPhotoWord = null"
+          aria-label="Close"
+          type="button"
+        >
+          <i class="pi pi-times"></i>
+        </button>
         <img
           v-if="previewPhotoWord.image"
           :src="resolveAsset(previewPhotoWord.image)"
@@ -2962,15 +2971,40 @@ onUnmounted(() => {
 }
 
 .photo-lightbox-body {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 1.25rem;
   align-items: center;
 }
 
+.lightbox-close-btn {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.35rem;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.lightbox-close-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text-h);
+  border-color: var(--primary);
+}
+
 .lightbox-photo {
   width: 100%;
-  max-height: 68vh;
+  max-height: 74vh;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: var(--radius-md);
@@ -2981,6 +3015,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  padding-right: 1.8rem;
 }
 
 @media (max-width: 768px) {
@@ -2989,8 +3024,20 @@ onUnmounted(() => {
     gap: 0.85rem;
   }
 
+  .lightbox-close-btn {
+    top: 0.45rem;
+    right: 0.45rem;
+    background: rgba(15, 23, 42, 0.72);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .lightbox-meta {
+    padding-right: 0;
+  }
+
   .lightbox-photo {
-    max-height: 46vh;
+    max-height: 50vh;
   }
 
   .dictionary-header {
