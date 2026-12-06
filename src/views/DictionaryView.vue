@@ -574,7 +574,69 @@ const stats = computed(() => ({
   favorite: vocabulary.value.filter((w) => isWordFavorite(w.id)).length,
 }));
 
+const lightboxPhotoWords = computed<ThematicWord[]>(() => {
+  const source = activeTheme.value
+    ? filteredThemeWords.value
+    : thematicGlobalMatches.value;
+  return source.filter((w) => Boolean(w.image));
+});
+
+const lightboxIndex = computed(() => {
+  if (!previewPhotoWord.value) return -1;
+  return lightboxPhotoWords.value.findIndex((w) => w.key === previewPhotoWord.value?.key);
+});
+
+const hasLightboxNav = computed(() => lightboxPhotoWords.value.length > 1);
+
+function prevLightboxPhoto() {
+  const list = lightboxPhotoWords.value;
+  if (list.length <= 1) return;
+  const idx = lightboxIndex.value;
+  const nextIdx = idx <= 0 ? list.length - 1 : idx - 1;
+  previewPhotoWord.value = list[nextIdx];
+}
+
+function nextLightboxPhoto() {
+  const list = lightboxPhotoWords.value;
+  if (list.length <= 1) return;
+  const idx = lightboxIndex.value;
+  const nextIdx = idx < 0 || idx >= list.length - 1 ? 0 : idx + 1;
+  previewPhotoWord.value = list[nextIdx];
+}
+
+let swipeStartX = 0;
+let swipeStartY = 0;
+
+function onLightboxTouchStart(e: TouchEvent) {
+  if (e.touches.length !== 1) return;
+  swipeStartX = e.touches[0].clientX;
+  swipeStartY = e.touches[0].clientY;
+}
+
+function onLightboxTouchEnd(e: TouchEvent) {
+  if (!hasLightboxNav.value || e.changedTouches.length !== 1) return;
+  const dx = e.changedTouches[0].clientX - swipeStartX;
+  const dy = e.changedTouches[0].clientY - swipeStartY;
+  if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (dx < 0) nextLightboxPhoto();
+    else prevLightboxPhoto();
+  }
+}
+
 function handleKeyDown(e: KeyboardEvent) {
+  if (previewPhotoWord.value) {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      prevLightboxPhoto();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      nextLightboxPhoto();
+    } else if (e.key === "Escape") {
+      previewPhotoWord.value = null;
+    }
+    return;
+  }
+
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
 
   if (
@@ -1614,7 +1676,15 @@ onUnmounted(() => {
       :style="{ width: '860px', maxWidth: '94vw' }"
       :contentStyle="{ padding: '1.25rem' }"
     >
-      <div v-if="previewPhotoWord" class="photo-lightbox-body">
+      <div
+        v-if="previewPhotoWord"
+        class="photo-lightbox-body"
+        @touchstart.passive="onLightboxTouchStart"
+        @touchend.passive="onLightboxTouchEnd"
+      >
+        <span v-if="hasLightboxNav && lightboxIndex >= 0" class="lightbox-counter">
+          {{ lightboxIndex + 1 }} / {{ lightboxPhotoWords.length }}
+        </span>
         <button
           class="lightbox-close-btn"
           @click="previewPhotoWord = null"
@@ -1646,6 +1716,28 @@ onUnmounted(() => {
         </div>
       </div>
     </PDialog>
+
+    <!-- Desktop circular prev/next buttons outside the lightbox dialog -->
+    <Teleport to="body">
+      <template v-if="previewPhotoWord && hasLightboxNav">
+        <button
+          class="photo-lightbox-nav-btn prev"
+          @click.stop="prevLightboxPhoto"
+          aria-label="Previous"
+          type="button"
+        >
+          <i class="pi pi-chevron-left"></i>
+        </button>
+        <button
+          class="photo-lightbox-nav-btn next"
+          @click.stop="nextLightboxPhoto"
+          aria-label="Next"
+          type="button"
+        >
+          <i class="pi pi-chevron-right"></i>
+        </button>
+      </template>
+    </Teleport>
 
     <!-- Examples Dialog -->
     <PDialog
@@ -2983,6 +3075,20 @@ onUnmounted(() => {
   align-items: end;
 }
 
+.lightbox-counter {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.55rem;
+  z-index: 2;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  backdrop-filter: blur(4px);
+}
+
 .lightbox-close-btn {
   position: absolute;
   top: -0.35rem;
@@ -3029,7 +3135,21 @@ onUnmounted(() => {
     gap: 0.85rem;
   }
 
-  .lightbox-close-btn {
+  .lightbox-counter {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.55rem;
+  z-index: 2;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  backdrop-filter: blur(4px);
+}
+
+.lightbox-close-btn {
     top: 0.45rem;
     right: 0.45rem;
     background: rgba(15, 23, 42, 0.72);
@@ -3250,6 +3370,49 @@ onUnmounted(() => {
   .mode-count-pill {
     font-size: 0.68rem;
     padding: 0.05rem 0.35rem;
+  }
+}
+</style>
+
+<style>
+.photo-lightbox-nav-btn {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2200;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.photo-lightbox-nav-btn:hover {
+  background: var(--primary-solid, #6366f1);
+  border-color: var(--primary-solid, #6366f1);
+  transform: translateY(-50%) scale(1.06);
+}
+
+.photo-lightbox-nav-btn.prev {
+  left: max(0.85rem, calc(50vw - 498px));
+}
+
+.photo-lightbox-nav-btn.next {
+  right: max(0.85rem, calc(50vw - 498px));
+}
+
+@media (max-width: 768px) {
+  .photo-lightbox-nav-btn {
+    display: none;
   }
 }
 </style>
