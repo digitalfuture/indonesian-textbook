@@ -1,4 +1,4 @@
-const CACHE_NAME = "indonesian-textbook-v0.6.6";
+const CACHE_NAME = "indonesian-textbook-v0.6.7";
 const BASE = "/indonesian-textbook/";
 const CORE_URLS = [
   BASE,
