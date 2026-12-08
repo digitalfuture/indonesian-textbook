@@ -163,7 +163,7 @@ export const thematicDictionariesId: ThematicDictionary[] = [
       { key: "fauna:babi", word: "babi", pronunciation: "/babi/", translation: "свинья", example: { sentence: "Babi guling khas Bali", translation: "Молочный поросёнок — фирменное блюдо Бали" } },
       { key: "fauna:kelinci", word: "kelinci", pronunciation: "/kəlintʃi/", translation: "кролик", example: { sentence: "Kelinci itu lucu sekali", translation: "Тот кролик очень милый" } },
       { key: "fauna:tikus", word: "tikus", pronunciation: "/tikus/", translation: "мышь, крыса", example: { sentence: "Kucing mengejar tikus", translation: "Кошка гонится за мышкой" } },
-      { key: "fauna:gajah", word: "gajah", pronunciation: "/ɡadʒah/", translation: "слон", example: { sentence: "Gajah binatang paling besar", translation: "Слон — самое большое животное" } },
+      { key: "fauna:gajah", word: "gajah", pronunciation: "/ɡadʒah/", translation: "слон", image: "images/fauna/gajah.jpg", example: { sentence: "Gajah binatang paling besar", translation: "Слон — самое большое животное" } },
       { key: "fauna:harimau", word: "harimau", pronunciation: "/harimau/", translation: "тигр", example: { sentence: "Harimau Sumatra sangat langka", translation: "Суматранский тигр очень редкий" } },
       { key: "fauna:monyet", word: "monyet", pronunciation: "/moɲet/", translation: "обезьяна", example: { sentence: "Banyak monyet di hutan Ubud", translation: "В лесу Убуда много обезьян" } },
       { key: "fauna:orangutan", word: "orangutan", pronunciation: "/oraŋutan/", translation: "орангутан", image: "images/fauna/orangutan.jpg", note: "Букв. «лесной человек» (orang + hutan)", example: { sentence: "Orangutan hidup di Kalimantan dan Sumatra", translation: "Орангутаны живут на Калимантане и Суматре" } },
