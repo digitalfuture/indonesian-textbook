@@ -1,4 +1,5 @@
-const CACHE_NAME = "indonesian-textbook-v0.7.10";
+const CACHE_NAME = "indonesian-textbook-v0.7.11";
+const IMAGE_CACHE_NAME = "indonesian-textbook-images-v1";
 const BASE = "/indonesian-textbook/";
 const CORE_URLS = [
   BASE,
@@ -24,7 +25,12 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith("indonesian-textbook-") && k !== CACHE_NAME)
+            .filter(
+              (k) =>
+                k.startsWith("indonesian-textbook-") &&
+                k !== CACHE_NAME &&
+                k !== IMAGE_CACHE_NAME,
+            )
             .map((k) => caches.delete(k)),
         ),
       )
@@ -58,7 +64,25 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets: stale-while-revalidate
+  // Dictionary & UI images: cache-first in persistent image cache (survives app version bumps)
+  if (url.pathname.includes("/images/")) {
+    event.respondWith(
+      caches.open(IMAGE_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && res.ok) {
+              cache.put(req, res.clone());
+            }
+            return res;
+          });
+        }),
+      ),
+    );
+    return;
+  }
+
+  // Other static assets: stale-while-revalidate
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req)

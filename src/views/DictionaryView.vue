@@ -11,6 +11,7 @@ import {
   thematicDictionariesRu,
   type ThematicWord,
 } from "../data/thematicVocabulary";
+import LazyPhoto from "../components/LazyPhoto.vue";
 import type { Category, DictionaryWord } from "../utils/types";
 
 const baseUrl = import.meta.env.BASE_URL;
@@ -588,6 +589,33 @@ const lightboxIndex = computed(() => {
 
 const hasLightboxNav = computed(() => lightboxPhotoWords.value.length > 1);
 
+const preloadedUrls = new Set<string>();
+function preloadPhoto(path?: string) {
+  if (!path || typeof Image === "undefined") return;
+  const url = resolveAsset(path);
+  if (preloadedUrls.has(url)) return;
+  preloadedUrls.add(url);
+  const img = new Image();
+  img.decoding = "async";
+  img.src = url;
+}
+
+watch(previewPhotoWord, () => {
+  const list = lightboxPhotoWords.value;
+  const idx = lightboxIndex.value;
+  if (idx < 0 || list.length <= 1) return;
+  const prev = list[idx <= 0 ? list.length - 1 : idx - 1];
+  const next = list[idx >= list.length - 1 ? 0 : idx + 1];
+  preloadPhoto(prev?.image);
+  preloadPhoto(next?.image);
+});
+
+watch([currentThematicCard, thematicSubMode], () => {
+  if (thematicSubMode.value !== "flashcards") return;
+  const nextCard = thematicDeck.value[thematicCardIndex.value + 1];
+  preloadPhoto(nextCard?.image);
+});
+
 function prevLightboxPhoto() {
   const list = lightboxPhotoWords.value;
   if (list.length <= 1) return;
@@ -804,7 +832,7 @@ onUnmounted(() => {
                 class="tw-photo-wrap"
                 @click="previewPhotoWord = item"
               >
-                <img :src="resolveAsset(item.image)" :alt="item.word" loading="lazy" class="tw-photo" />
+                <LazyPhoto :src="resolveAsset(item.image)" :alt="item.word" img-class="tw-photo" />
               </div>
               <div class="tw-top">
                 <div class="tw-title-row">
@@ -1000,7 +1028,7 @@ onUnmounted(() => {
                 class="tw-photo-wrap"
                 @click="previewPhotoWord = item"
               >
-                <img :src="resolveAsset(item.image)" :alt="item.word" loading="lazy" class="tw-photo" />
+                <LazyPhoto :src="resolveAsset(item.image)" :alt="item.word" img-class="tw-photo" />
               </div>
               <div class="tw-top">
                 <div class="tw-title-row">
@@ -1119,12 +1147,13 @@ onUnmounted(() => {
                     {{ activeTheme.icon }} {{ langStore.interfaceLang === 'ru' ? activeTheme.titleRu : activeTheme.titleId }}
                   </span>
 
-                  <img
-                    v-if="currentThematicCard.image"
-                    :src="resolveAsset(currentThematicCard.image)"
-                    :alt="currentThematicCard.word"
-                    class="fc-dish-photo"
-                  />
+                  <div v-if="currentThematicCard.image" class="fc-dish-photo">
+                    <LazyPhoto
+                      :src="resolveAsset(currentThematicCard.image)"
+                      :alt="currentThematicCard.word"
+                      eager
+                    />
+                  </div>
 
                   <template v-if="!isThematicCardReversed">
                     <div class="card-word">{{ currentThematicCard.word }}</div>
@@ -1693,12 +1722,13 @@ onUnmounted(() => {
         >
           <i class="pi pi-times"></i>
         </button>
-        <img
-          v-if="previewPhotoWord.image"
-          :src="resolveAsset(previewPhotoWord.image)"
-          :alt="previewPhotoWord.word"
-          class="lightbox-photo"
-        />
+        <div v-if="previewPhotoWord.image" class="lightbox-photo">
+          <LazyPhoto
+            :src="resolveAsset(previewPhotoWord.image)"
+            :alt="previewPhotoWord.word"
+            eager
+          />
+        </div>
         <div class="lightbox-meta">
           <div class="tw-title-row">
             <strong class="tw-word">{{ previewPhotoWord.word }}</strong>
@@ -2896,14 +2926,14 @@ onUnmounted(() => {
   transition: transform 0.28s ease;
 }
 
-.tw-photo-wrap:hover .tw-photo {
+.tw-photo-wrap:hover :deep(.tw-photo.is-visible) {
   transform: scale(1.04);
 }
 
 .fc-dish-photo {
   width: 190px;
   height: 128px;
-  object-fit: cover;
+  overflow: hidden;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border);
   box-shadow: var(--shadow-xs);
@@ -3117,7 +3147,7 @@ onUnmounted(() => {
   width: 100%;
   max-height: 74vh;
   aspect-ratio: 4 / 3;
-  object-fit: cover;
+  overflow: hidden;
   border-radius: var(--radius-md);
   display: block;
 }
