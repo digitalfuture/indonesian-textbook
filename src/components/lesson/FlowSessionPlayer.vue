@@ -16,6 +16,7 @@ import {
   type FlowAdaptContext,
 } from "../../utils/flowEngine";
 import type { DictionaryWord, Exercise } from "../../utils/types";
+import HintableText from "./HintableText.vue";
 
 const props = defineProps<{
   lessonId: number;
@@ -57,6 +58,53 @@ const flowZone = ref<FlowZone>("balanced");
 const touchedWordIds = ref<number[]>([]);
 const justMasteredIds = ref<number[]>([]);
 const retryCounts = new Map<string, number>();
+
+const HINT_ONBOARDING_KEY = "flow_word_hint_onboarding_v1";
+const hintOnboardingSeen = ref(
+  typeof window !== "undefined" && window.localStorage.getItem(HINT_ONBOARDING_KEY) === "1",
+);
+
+function getWordLevel(wordId: number): number {
+  return progressStore.getWordMemoryLevel(wordId);
+}
+
+function dismissHintOnboarding() {
+  if (hintOnboardingSeen.value) return;
+  hintOnboardingSeen.value = true;
+  try {
+    window.localStorage.setItem(HINT_ONBOARDING_KEY, "1");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function onWordHintOpened(payload: { wordId: number; isTarget: boolean }) {
+  dismissHintOnboarding();
+  if (payload.isTarget && progressStore.getWordMemoryLevel(payload.wordId) >= 1) {
+    // Peeking on an already-seen target word pauses streak escalation; brand-new (lvl 0) peeks are free!
+    showHint.value = true;
+  }
+}
+
+const stepHasHintableWords = computed(() => {
+  const item = currentItem.value;
+  if (!item || answered.value) return false;
+  if (item.kind === "word_recognize" && item.word) {
+    const lvl = progressStore.getWordMemoryLevel(item.word.id);
+    return lvl === 0 || (lvl <= 2 && flowZone.value !== "challenge");
+  }
+  if (item.kind === "word_cloze" && item.cloze) {
+    return true;
+  }
+  if (item.kind === "lesson_exercise" && item.exerciseMode === "choice") {
+    return true;
+  }
+  return false;
+});
+
+const showHintOnboarding = computed(
+  () => !hintOnboardingSeen.value && stepHasHintableWords.value,
+);
 
 const inputRef = ref<HTMLInputElement | null>(null);
 const clozeInputRefs = ref<(HTMLInputElement | null)[]>([]);
@@ -622,7 +670,20 @@ defineExpose({
         <template v-if="currentItem.kind === 'word_recognize' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.recognize') }}</p>
           <div class="flow-target-word-row">
-            <h2 class="flow-big-word">{{ currentItem.word.word }}</h2>
+            <h2 class="flow-big-word">
+              <HintableText
+                :text="currentItem.word.word"
+                :target-word="currentItem.word"
+                :vocabulary="vocabulary"
+                :target-lang="langStore.targetLang"
+                :get-memory-level="getWordLevel"
+                :flow-zone="flowZone"
+                mode="target-word"
+                :disabled="answered"
+                :pulse-first="showHintOnboarding"
+                @hint-opened="onWordHintOpened"
+              />
+            </h2>
             <button
               class="audio-circle-btn"
               type="button"
@@ -690,7 +751,20 @@ defineExpose({
           </p>
           <div class="cloze-sentence">
             <template v-for="(seg, sIdx) in currentItem.cloze.segments" :key="sIdx">
-              <span v-if="seg.type === 'text'" class="cloze-text">{{ seg.text }}</span>
+              <HintableText
+                v-if="seg.type === 'text'"
+                class="cloze-text"
+                :text="seg.text"
+                :vocabulary="vocabulary"
+                :target-lang="langStore.targetLang"
+                :get-memory-level="getWordLevel"
+                :flow-zone="flowZone"
+                mode="context"
+                :exclude-word-ids="currentItem.cloze.blankWordIds"
+                :disabled="answered"
+                :pulse-first="showHintOnboarding && sIdx === 0"
+                @hint-opened="onWordHintOpened"
+              />
               <span v-else class="cloze-blank-wrap">
                 <input
                   :ref="(el) => setClozeInputRef(el, seg.blankIndex ?? 0)"
@@ -748,8 +822,36 @@ defineExpose({
                 : $t('flow.prompt.exercise')
             }}
           </p>
-          <h3 class="flow-exercise-question">{{ currentExerciseQuestion }}</h3>
+          <h3 class="flow-exercise-question">
+            <HintableText
+              v-if="currentItem.exerciseMode === 'choice'"
+              :text="currentExerciseQuestion"
+              :vocabulary="vocabulary"
+              :target-lang="langStore.targetLang"
+              :get-memory-level="getWordLevel"
+              :flow-zone="flowZone"
+              mode="context"
+              :disabled="answered"
+              :pulse-first="showHintOnboarding"
+              @hint-opened="onWordHintOpened"
+            />
+            <template v-else>{{ currentExerciseQuestion }}</template>
+          </h3>
         </template>
+
+        <!-- One-time onboarding tip showing how dashed word hints work -->
+        <div v-if="showHintOnboarding" class="hint-onboarding-tip">
+          <span class="hot-icon">👆</span>
+          <span class="hot-text">{{ $t('flow.wordHintOnboarding') }}</span>
+          <button
+            class="hot-close"
+            type="button"
+            aria-label="Close"
+            @click="dismissHintOnboarding"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
       <!-- Phrase Builder (Word Bank — Golden Center between Choice & Typing) -->
@@ -1113,6 +1215,7 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  overflow: visible;
 }
 
 .flow-topbar {
@@ -1259,6 +1362,48 @@ defineExpose({
 .flow-prompt-area {
   text-align: center;
   padding: 0.6rem 0.25rem;
+  overflow: visible;
+}
+
+.hint-onboarding-tip {
+  margin: 0.85rem auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  padding: 0.42rem 0.72rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px dashed rgba(99, 102, 241, 0.45);
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.hot-icon {
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+
+.hot-text {
+  color: var(--text-h);
+}
+
+.hot-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hot-close:hover {
+  color: var(--text-h);
 }
 
 .flow-instruction {

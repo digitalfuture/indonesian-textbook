@@ -488,6 +488,7 @@
   "flow.buildPlaceholder": "Нажимайте на слова ниже, чтобы собрать фразу...",
   "flow.zone.challenge": "Темп выше 🔥",
   "flow.zone.support": "Закрепляем базу",
+  "flow.wordHintOnboarding": "Наведите или нажмите на слово с пунктиром, чтобы увидеть перевод",
   "flow.typePlaceholder": "Введите ответ...",
   "flow.showHint": "Подсказка",
   "flow.dontKnow": "Не помню",
