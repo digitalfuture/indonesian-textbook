@@ -502,5 +502,9 @@
   "flow.summary.remaining": "Berikutnya",
   "flow.summary.courseTotal": "Total kursus: {mastered} dikuasai, {inProgress} sedang diperkuat",
   "flow.summary.wordsPracticed": "Kata yang dilatih sesi ini",
-  "flow.summary.morePractice": "Latihan 3 menit lagi"
+  "flow.summary.morePractice": "Latihan 3 menit lagi",
+  "flow.briefTheoryHint": "30 detik — kata akan melekat otomatis saat latihan",
+  "flow.sessionDurationHint": "Sesi singkat ~3–4 mnt · belajar alami tanpa hafalan",
+  "flow.showFullRef": "Tampilkan referensi lengkap pelajaran",
+  "flow.hideFullRef": "Sembunyikan referensi lengkap"
 }

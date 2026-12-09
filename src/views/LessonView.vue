@@ -49,9 +49,11 @@ const lessonWords = computed(() => {
 const lessonWordIds = computed(() => lesson.value?.vocabulary || []);
 const previewExamples = computed(() => (lesson.value?.content.examples || []).slice(0, 3));
 const showCheatSheet = ref(false);
+const showFullTheory = ref(false);
 
 watch(lessonId, () => {
   showCheatSheet.value = false;
+  showFullTheory.value = false;
 });
 
 function formatPhoneticInline(body: string): string {
@@ -82,6 +84,63 @@ function formatPhoneticInline(body: string): string {
 
   return res;
 }
+
+/**
+ * Strips raw vocabulary bullet lists ("- word /phon/ - translation") and their
+ * orphaned section headings so the lesson starts with minimal, approachable rules
+ * instead of an intimidating wall of words to memorize.
+ */
+function extractBriefTheoryText(text: string): string {
+  const lines = text.split("\n");
+  const sections: { heading: string | null; body: string[] }[] = [];
+  let current: { heading: string | null; body: string[] } = { heading: null, body: [] };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    const bulletMatch = trimmed.match(/^[-–—•]\s+(.*)$/);
+    const hasPhon = /(\/[^\s/]+(?:\s+[^\s/]+)*\/|\[[^\]]+\])/.test(trimmed);
+    const isIndented = /^\s{2,}/.test(rawLine);
+    const isHeading =
+      !bulletMatch &&
+      !isIndented &&
+      trimmed.endsWith(":") &&
+      !/[А-Яа-яЁёA-Za-z]\.\s+[А-ЯЁA-Z]/.test(trimmed);
+
+    if (isHeading) {
+      if (current.body.length > 0) sections.push(current);
+      current = { heading: rawLine, body: [] };
+      continue;
+    }
+
+    // Skip dictionary-style vocabulary list items on the brief start screen
+    if (bulletMatch && hasPhon) {
+      continue;
+    }
+
+    current.body.push(rawLine);
+  }
+  if (current.body.length > 0) sections.push(current);
+
+  const kept: string[] = [];
+  for (const sec of sections) {
+    if (sec.heading) kept.push(sec.heading);
+    kept.push(...sec.body);
+  }
+  return kept.join("\n");
+}
+
+const briefTheoryHtml = computed(() => {
+  const brief = extractBriefTheoryText(lesson.value?.content?.theory || "");
+  return brief ? renderTheory(brief) : "";
+});
+
+const hasHiddenVocabInTheory = computed(() => {
+  const full = (lesson.value?.content?.theory || "").trim();
+  const brief = extractBriefTheoryText(full).trim();
+  return full.length > brief.length + 40;
+});
 
 function renderTheory(text: string): string {
   const blocks: string[] = [];
@@ -327,18 +386,19 @@ function resetLessonProgress() {
     />
 
     <main class="lesson-content">
-      <!-- STEP 1: THEORY -->
+      <!-- STEP 1: BRIEF THEORY (Minimal start, no intimidating word list) -->
       <section v-if="currentStep === 'theory'" class="theory-section fade-in">
         <div class="content-card">
           <div class="step-card-header">
-            <h2>{{ $t('lesson.stepShort.theory') }}</h2>
-            <span class="step-hint">{{ $t('lesson.hints.theory') }}</span>
+            <h2>{{ $t('flow.cycle.shortTheory') }}</h2>
+            <span class="step-hint">{{ $t('flow.briefTheoryHint') }}</span>
           </div>
 
           <div
+            v-if="briefTheoryHtml"
             class="theory-text"
             @click="onTheoryClick"
-            v-html="renderTheory(lesson?.content?.theory || '')"
+            v-html="briefTheoryHtml"
           ></div>
 
           <div v-if="lesson.content.keyPoints?.length" class="key-points">
@@ -378,6 +438,35 @@ function resetLessonProgress() {
                 <div class="example-russian">{{ example.russian }}</div>
               </div>
             </div>
+          </div>
+
+          <div class="brief-theory-cta">
+            <button
+              class="btn btn-primary btn-lg"
+              @click="goToStep('exercises')"
+              type="button"
+            >
+              <i class="pi pi-play"></i>
+              <span>{{ $t('flow.startPractice') }}</span>
+            </button>
+          </div>
+
+          <div v-if="hasHiddenVocabInTheory" class="full-ref-toggle-wrap">
+            <button
+              class="full-ref-toggle-btn"
+              type="button"
+              @click="showFullTheory = !showFullTheory"
+            >
+              <i :class="showFullTheory ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"></i>
+              <span>{{ $t(showFullTheory ? 'flow.hideFullRef' : 'flow.showFullRef') }}</span>
+            </button>
+
+            <div
+              v-if="showFullTheory"
+              class="theory-text full-ref-body"
+              @click="onTheoryClick"
+              v-html="renderTheory(lesson?.content?.theory || '')"
+            ></div>
           </div>
         </div>
       </section>
@@ -440,20 +529,7 @@ function resetLessonProgress() {
       </div>
     </PDialog>
 
-    <!-- STEP NAVIGATION FOOTER -->
-    <footer v-if="currentStep === 'theory'" class="lesson-footer">
-      <div class="step-navigation-buttons">
-        <div class="single-next">
-          <button
-            class="btn btn-primary btn-lg"
-            @click="goToStep('exercises')"
-          >
-            <i class="pi pi-play"></i>
-            <span>{{ $t('flow.startPractice') }}</span>
-          </button>
-        </div>
-      </div>
-    </footer>
+    <!-- STEP NAVIGATION FOOTER (only for theory fallback omitted since CTA is inside card) -->
   </div>
 
   <div v-else class="not-found content-card">
@@ -913,6 +989,50 @@ function resetLessonProgress() {
   max-height: 70vh;
   overflow-y: auto;
   padding-right: 0.25rem;
+}
+
+.brief-theory-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+.brief-theory-cta .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.full-ref-toggle-wrap {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--border);
+  text-align: center;
+}
+
+.full-ref-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-sm);
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.full-ref-toggle-btn:hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.full-ref-body {
+  text-align: left;
+  margin-top: 1rem;
 }
 
 .not-found {

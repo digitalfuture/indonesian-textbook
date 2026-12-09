@@ -502,5 +502,9 @@
   "flow.summary.remaining": "Ещё впереди",
   "flow.summary.courseTotal": "Всего по курсу: усвоено {mastered}, в процессе закрепления {inProgress}",
   "flow.summary.wordsPracticed": "Слова в этой сессии",
-  "flow.summary.morePractice": "Ещё 3 минуты практики"
+  "flow.summary.morePractice": "Ещё 3 минуты практики",
+  "flow.briefTheoryHint": "30 секунд — слова запомнятся сами в практике",
+  "flow.sessionDurationHint": "Микросессия ~3–4 мин · слова усваиваются в потоке",
+  "flow.showFullRef": "Показать полный справочник урока",
+  "flow.hideFullRef": "Скрыть полный справочник"
 }

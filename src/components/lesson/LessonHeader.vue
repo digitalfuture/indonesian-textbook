@@ -65,16 +65,8 @@ function goToLesson(id?: number) {
 
       <div class="lesson-meta-row">
         <span class="meta-chip">
-          <i class="pi pi-clock"></i>
-          {{ $t('home.lessonMeta.minutes', { count: lesson.estimatedTime }) }}
-        </span>
-        <span v-if="wordCount > 0" class="meta-chip">
-          <i class="pi pi-book"></i>
-          {{ $t('home.lessonMeta.words', { count: wordCount }) }}
-        </span>
-        <span v-if="exerciseCount > 0" class="meta-chip">
-          <i class="pi pi-check-square"></i>
-          {{ $t('home.lessonMeta.exercises', { count: exerciseCount }) }}
+          <i class="pi pi-bolt"></i>
+          {{ $t('flow.sessionDurationHint') }}
         </span>
       </div>
 
