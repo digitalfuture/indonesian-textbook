@@ -120,7 +120,7 @@ export interface UserProgress {
     };
   };
 
-  // Прогресс по словам (с поддержкой SRS)
+  // Прогресс по словам (с поддержкой 3-фазной памяти и SRS)
   vocabulary: {
     [wordId: number]: {
       isLearned: boolean;
@@ -131,6 +131,8 @@ export interface UserProgress {
       nextReviewAt?: string;
       ease?: number;
       lapses?: number;
+      memoryLevel?: number; // 0=new, 1-2=short-term, 3-4=medium-term, 5+=long-term (mastered)
+      lastIntervalBumpAt?: string; // prevents cramming all 5 levels inside 1 minute
     };
   };
 

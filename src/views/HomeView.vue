@@ -66,7 +66,7 @@ const nextLessonId = computed(() => activeLesson.value?.id || 1);
 
 const stats = computed(() => progressStore.getLearningStats());
 const dueWordsCount = computed(() => progressStore.dueWordIds.length);
-const mistakesCount = computed(() => progressStore.mistakeExerciseIds.length);
+const memorySummary = computed(() => progressStore.getMemorySummary());
 
 const completedCount = computed(
   () => visibleLessons.value.filter((l) => l.isCompleted).length,
@@ -171,26 +171,21 @@ function navigateTo(path: string) {
           {{ $t('home.hero.description.' + langStore.targetLang) }}
         </p>
 
-        <!-- 4-step learning cycle explainer for clarity -->
+        <!-- 3-step natural flow explainer -->
         <div class="cycle-strip">
           <div class="cycle-step">
             <span class="cycle-num">1</span>
-            <span>{{ $t('home.cycle.theory') }}</span>
+            <span>{{ $t('flow.cycle.shortTheory') }}</span>
           </div>
           <i class="pi pi-arrow-right cycle-arrow"></i>
           <div class="cycle-step">
             <span class="cycle-num">2</span>
-            <span>{{ $t('home.cycle.words') }}</span>
+            <span>{{ $t('flow.cycle.liveFlow') }}</span>
           </div>
           <i class="pi pi-arrow-right cycle-arrow"></i>
           <div class="cycle-step">
             <span class="cycle-num">3</span>
-            <span>{{ $t('home.cycle.examples') }}</span>
-          </div>
-          <i class="pi pi-arrow-right cycle-arrow"></i>
-          <div class="cycle-step">
-            <span class="cycle-num">4</span>
-            <span>{{ $t('home.cycle.practice') }}</span>
+            <span>{{ $t('flow.cycle.autoMemory') }}</span>
           </div>
         </div>
       </div>
@@ -235,19 +230,19 @@ function navigateTo(path: string) {
           </div>
         </div>
 
+        <div v-if="dueWordsCount > 0" class="flow-due-pill">
+          <i class="pi pi-sync"></i>
+          <span>{{ $t('flow.homeDueIncluded', { count: dueWordsCount }) }}</span>
+        </div>
+
         <div class="next-step-actions">
           <button class="btn btn-primary btn-lg full-btn" @click="goToLesson(nextLessonId)">
             <i class="pi pi-play"></i>
             <span>{{ hasStartedLearning ? $t('home.hero.continueLearning') : $t('home.hero.startLearning') }}</span>
           </button>
 
-          <div class="secondary-actions">
-            <button class="btn btn-secondary btn-sm" @click="navigateTo('/exercises')">
-              <i class="pi pi-bolt"></i>
-              <span>{{ $t('home.dashboard.quickPractice') }}</span>
-            </button>
+          <div v-if="hasStartedLearning" class="secondary-actions">
             <button
-              v-if="hasStartedLearning"
               class="btn btn-outline btn-sm"
               @click="showRestartDialog = true"
             >
@@ -257,83 +252,6 @@ function navigateTo(path: string) {
           </div>
         </div>
       </div>
-    </section>
-
-    <!-- Daily Focus & Quick Drills Bar -->
-    <section v-if="showHero" class="daily-focus-bar">
-      <button
-        class="focus-action primary-focus"
-        @click="router.push({ path: `${base}/exercises`, query: { mode: 'daily' } })"
-        type="button"
-      >
-        <span class="fa-icon indigo"><i class="pi pi-sparkles"></i></span>
-        <div class="fa-text">
-          <strong>{{ $t('home.daily.mixTitle') }}</strong>
-          <span>{{ $t('home.daily.mixSub') }}</span>
-        </div>
-        <i class="pi pi-arrow-right fa-arrow"></i>
-      </button>
-
-      <button
-        class="focus-action"
-        @click="router.push({ path: `${base}/dictionary`, query: { mode: 'flashcards', filter: dueWordsCount > 0 ? 'due' : 'unlearned' } })"
-        type="button"
-      >
-        <span class="fa-icon teal"><i class="pi pi-clock"></i></span>
-        <div class="fa-text">
-          <strong>{{ $t('home.daily.srsTitle') }}</strong>
-          <span>
-            {{
-              dueWordsCount > 0
-                ? $t('home.daily.srsDue', { count: dueWordsCount })
-                : $t('home.daily.srsAllClear')
-            }}
-          </span>
-        </div>
-        <span v-if="dueWordsCount > 0" class="fa-badge teal">{{ dueWordsCount }}</span>
-        <i v-else class="pi pi-arrow-right fa-arrow"></i>
-      </button>
-
-      <button
-        v-if="mistakesCount > 0"
-        class="focus-action"
-        @click="router.push({ path: `${base}/exercises`, query: { mode: 'mistakes' } })"
-        type="button"
-      >
-        <span class="fa-icon danger"><i class="pi pi-exclamation-circle"></i></span>
-        <div class="fa-text">
-          <strong>{{ $t('practice.mistakesTitle') }}</strong>
-          <span>{{ $t('home.daily.mistakesSub', { count: mistakesCount }) }}</span>
-        </div>
-        <span class="fa-badge danger">{{ mistakesCount }}</span>
-      </button>
-
-      <button
-        v-else-if="langStore.targetLang === 'id'"
-        class="focus-action"
-        @click="router.push({ path: `${base}/exercises`, query: { mode: 'matrix' } })"
-        type="button"
-      >
-        <span class="fa-icon violet"><i class="pi pi-th-large"></i></span>
-        <div class="fa-text">
-          <strong>{{ $t('matrix.title') }}</strong>
-          <span>{{ $t('home.daily.matrixSub') }}</span>
-        </div>
-        <i class="pi pi-arrow-right fa-arrow"></i>
-      </button>
-
-      <button
-        class="focus-action"
-        @click="router.push({ path: `${base}/exercises`, query: { mode: 'listening' } })"
-        type="button"
-      >
-        <span class="fa-icon sky"><i class="pi pi-headphones"></i></span>
-        <div class="fa-text">
-          <strong>{{ $t('listening.title') }}</strong>
-          <span>{{ $t('home.daily.listeningSub') }}</span>
-        </div>
-        <i class="pi pi-arrow-right fa-arrow"></i>
-      </button>
     </section>
 
     <!-- Compact Stats Strip when user has started -->
@@ -346,17 +264,17 @@ function navigateTo(path: string) {
         </div>
       </div>
       <div class="mini-stat" @click="navigateTo('/dictionary')">
-        <span class="mini-stat-icon teal"><i class="pi pi-book"></i></span>
+        <span class="mini-stat-icon teal"><i class="pi pi-check"></i></span>
         <div>
-          <div class="mini-stat-val">{{ progressStore.wordsLearned }}</div>
-          <div class="mini-stat-lbl">{{ $t('progress.stats.wordsLearned') }}</div>
+          <div class="mini-stat-val">{{ memorySummary.mastered }}</div>
+          <div class="mini-stat-lbl">{{ $t('flow.summary.mastered') }}</div>
         </div>
       </div>
-      <div class="mini-stat" @click="navigateTo('/exercises')">
-        <span class="mini-stat-icon violet"><i class="pi pi-bolt"></i></span>
+      <div class="mini-stat" @click="navigateTo('/dictionary')">
+        <span class="mini-stat-icon violet"><i class="pi pi-sync"></i></span>
         <div>
-          <div class="mini-stat-val">{{ stats.exerciseProgress }}</div>
-          <div class="mini-stat-lbl">{{ $t('progress.stats.exercisesCompleted') }}</div>
+          <div class="mini-stat-val">{{ memorySummary.inProgress }}</div>
+          <div class="mini-stat-lbl">{{ $t('flow.summary.inProgress') }}</div>
         </div>
       </div>
       <div class="mini-stat" @click="navigateTo('/progress')">
@@ -1208,6 +1126,19 @@ function navigateTo(path: string) {
   display: flex;
   justify-content: flex-end;
   gap: 0.6rem;
+}
+
+.flow-due-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
 }
 
 @media (max-width: 960px) {

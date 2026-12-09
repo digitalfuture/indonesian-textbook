@@ -5,7 +5,7 @@ import { useProgressStore } from "../stores/progress";
 import { useLanguageStore } from "../stores/language";
 import { useAIStore } from "../stores/ai";
 
-export type LessonStep = "theory" | "vocabulary" | "examples" | "exercises";
+export type LessonStep = "theory" | "exercises";
 
 export function useLesson(lessonId: number | Ref<number> | ComputedRef<number>) {
   const progressStore = useProgressStore();
@@ -36,13 +36,8 @@ export function useLesson(lessonId: number | Ref<number> | ComputedRef<number>) 
   function getResumeStep(): LessonStep {
     const lp = progressStore.lessonProgress(id.value);
     if (!lp) return "theory";
-    if (lp.isCompleted) return "theory";
-    if (lp.currentStep) {
-      if (lp.currentStep === "vocabulary" && !hasVocabulary.value) {
-        return "examples";
-      }
-      return lp.currentStep;
-    }
+    if (lp.isCompleted) return "exercises";
+    if (lp.currentStep === "exercises") return "exercises";
     if (lp.completedExercises && lp.completedExercises.length > 0) return "exercises";
     return "theory";
   }

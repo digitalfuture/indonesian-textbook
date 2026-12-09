@@ -19,30 +19,11 @@ const emit = defineEmits<{
 const steps = computed(() => {
   const list: { id: LessonStep; labelKey: string; badge?: string }[] = [
     { id: "theory", labelKey: "lesson.stepShort.theory" },
+    {
+      id: "exercises",
+      labelKey: "flow.stepPractice",
+    },
   ];
-
-  if (props.hasVocabulary) {
-    list.push({
-      id: "vocabulary",
-      labelKey: "lesson.stepShort.vocabulary",
-      badge: props.wordCount ? String(props.wordCount) : undefined,
-    });
-  }
-
-  list.push({
-    id: "examples",
-    labelKey: "lesson.stepShort.examples",
-    badge: props.examplesCount ? String(props.examplesCount) : undefined,
-  });
-
-  list.push({
-    id: "exercises",
-    labelKey: "lesson.stepShort.exercises",
-    badge:
-      props.totalExercisesCount && props.totalExercisesCount > 0
-        ? `${props.completedExercisesCount || 0}/${props.totalExercisesCount}`
-        : undefined,
-  });
 
   return list;
 });

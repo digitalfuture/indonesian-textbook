@@ -10,7 +10,7 @@ import { useExerciseData } from "../composables/useExercises";
 import { useVocabulary } from "../composables/useVocabulary";
 import LessonHeader from "../components/lesson/LessonHeader.vue";
 import LessonTabs from "../components/lesson/LessonTabs.vue";
-import ExercisePlayer from "../components/exercise/ExercisePlayer.vue";
+import FlowSessionPlayer from "../components/lesson/FlowSessionPlayer.vue";
 import AIChatView from "./AIChatView.vue";
 
 const route = useRoute();
@@ -46,40 +46,13 @@ const lessonWords = computed(() => {
   return ids.map((id) => byId.get(id)).filter((w): w is NonNullable<typeof w> => Boolean(w));
 });
 
-const learnedLessonWordsCount = computed(
-  () => lessonWords.value.filter((w) => progressStore.isWordLearned(w.id)).length,
-);
-
-// Self-check / active recall mode in Vocabulary & Examples
-const hideVocabTranslations = ref(false);
-const revealedWordIds = ref<number[]>([]);
-const hideExampleTranslations = ref(false);
-const revealedExampleIndexes = ref<number[]>([]);
+const lessonWordIds = computed(() => lesson.value?.vocabulary || []);
+const previewExamples = computed(() => (lesson.value?.content.examples || []).slice(0, 3));
+const showCheatSheet = ref(false);
 
 watch(lessonId, () => {
-  hideVocabTranslations.value = false;
-  revealedWordIds.value = [];
-  hideExampleTranslations.value = false;
-  revealedExampleIndexes.value = [];
+  showCheatSheet.value = false;
 });
-
-function toggleRevealWord(wordId: number) {
-  if (!hideVocabTranslations.value) return;
-  const idx = revealedWordIds.value.indexOf(wordId);
-  if (idx >= 0) revealedWordIds.value.splice(idx, 1);
-  else revealedWordIds.value.push(wordId);
-}
-
-function toggleRevealExample(index: number) {
-  if (!hideExampleTranslations.value) return;
-  const idx = revealedExampleIndexes.value.indexOf(index);
-  if (idx >= 0) revealedExampleIndexes.value.splice(idx, 1);
-  else revealedExampleIndexes.value.push(index);
-}
-
-function markAllLessonWordsLearned() {
-  progressStore.markMultipleWordsAsLearned(lessonWords.value.map((w) => w.id));
-}
 
 function formatPhoneticInline(body: string): string {
   // 1. Replace every `<term> /phon/` or `<term> [phon]` pair strictly in the target language script
@@ -283,9 +256,9 @@ function backToCourse() {
   router.push(`/${langStore.interfaceLang}/${langStore.targetLang}`);
 }
 
-const exercisePlayerRef = ref<any>(null);
+const flowPlayerRef = ref<InstanceType<typeof FlowSessionPlayer> | null>(null);
 
-const validSteps: LessonStep[] = ["theory", "vocabulary", "examples", "exercises"];
+const validSteps: LessonStep[] = ["theory", "exercises"];
 
 function scrollToLessonTop() {
   nextTick(() => {
@@ -304,11 +277,9 @@ function scrollToLessonTop() {
 }
 
 function goToStep(step: LessonStep) {
-  const resolvedStep: LessonStep =
-    step === "vocabulary" && !hasVocabulary.value ? "examples" : step;
-  currentStep.value = resolvedStep;
-  if (route.query.step !== resolvedStep) {
-    router.push({ path: route.path, query: { ...route.query, step: resolvedStep } });
+  currentStep.value = step;
+  if (route.query.step !== step) {
+    router.push({ path: route.path, query: { ...route.query, step } });
   }
   scrollToLessonTop();
 }
@@ -317,11 +288,8 @@ watch(
   [lessonId, () => route.query.step],
   ([_id, qStep]) => {
     if (typeof qStep === "string" && validSteps.includes(qStep as LessonStep)) {
-      const resolvedStep: LessonStep =
-        qStep === "vocabulary" && !hasVocabulary.value ? "examples" : (qStep as LessonStep);
-      currentStep.value = resolvedStep;
+      currentStep.value = qStep as LessonStep;
     } else if (lesson.value) {
-      // Record initial resumed step in current history entry without adding an extra Back click
       router.replace({ path: route.path, query: { ...route.query, step: currentStep.value } });
     }
   },
@@ -330,9 +298,7 @@ watch(
 
 function resetLessonProgress() {
   progressStore.resetLessonProgress(lessonId.value);
-  if (exercisePlayerRef.value) {
-    exercisePlayerRef.value.resetAll();
-  }
+  flowPlayerRef.value?.restart();
 }
 </script>
 
@@ -386,170 +352,37 @@ function resetLessonProgress() {
               ></li>
             </ul>
           </div>
-        </div>
-      </section>
 
-      <!-- STEP 2: VOCABULARY OF THIS LESSON -->
-      <section v-if="currentStep === 'vocabulary'" class="vocabulary-section fade-in">
-        <div class="content-card">
-          <div class="vocab-header-bar">
-            <div>
-              <h2>{{ $t('lesson.vocab.title') }}</h2>
-              <p class="vocab-subtitle">
-                {{ $t('lesson.vocab.progress', { learned: learnedLessonWordsCount, total: lessonWords.length }) }}
-              </p>
-            </div>
-
-            <div class="vocab-toolbar">
-              <button
-                class="btn btn-sm"
-                :class="hideVocabTranslations ? 'btn-primary' : 'btn-outline'"
-                @click="hideVocabTranslations = !hideVocabTranslations; revealedWordIds = []"
-                type="button"
+          <div v-if="previewExamples.length > 0" class="inline-examples-box">
+            <h3>{{ $t('flow.quickExamples') }}</h3>
+            <div class="examples-grid">
+              <div
+                v-for="(example, index) in previewExamples"
+                :key="index"
+                class="example-card"
               >
-                <i :class="hideVocabTranslations ? 'pi pi-eye' : 'pi pi-eye-slash'"></i>
-                <span>{{ $t(hideVocabTranslations ? 'lesson.vocab.showAll' : 'lesson.vocab.selfCheck') }}</span>
-              </button>
-
-              <button
-                v-if="learnedLessonWordsCount < lessonWords.length"
-                class="btn btn-secondary btn-sm"
-                @click="markAllLessonWordsLearned"
-                type="button"
-              >
-                <i class="pi pi-check-square"></i>
-                <span>{{ $t('lesson.vocab.markAllLearned') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="lesson-vocab-grid">
-            <div
-              v-for="word in lessonWords"
-              :key="word.id"
-              class="lesson-word-card"
-              :class="{
-                learned: progressStore.isWordLearned(word.id),
-                interactive: hideVocabTranslations,
-              }"
-              @click="toggleRevealWord(word.id)"
-            >
-              <div class="lw-top">
-                <div class="lw-word-group">
-                  <span class="lw-word">{{ word.word }}</span>
+                <div class="example-indonesian">
+                  <span class="example-term">{{ example.indonesian }}</span>
                   <button
                     class="audio-btn-sm"
-                    @click.stop="speak(word.word)"
+                    @click.stop="speak(example.indonesian)"
                     :title="$t('sound.toggle')"
                     type="button"
                   >
                     🔊
                   </button>
+                  <span class="example-phonetic" v-if="example.indonesian">
+                    {{ transcribe(example.indonesian, langStore.targetLang === 'id' ? 'id' : 'ru') }}
+                  </span>
                 </div>
-
-                <div class="lw-actions" @click.stop>
-                  <button
-                    class="lw-icon-btn"
-                    :class="{ active: progressStore.isFavoriteWord(word.id) }"
-                    @click="progressStore.toggleFavoriteWord(word.id)"
-                    :title="$t('dictionary.addToFavorites')"
-                    type="button"
-                  >
-                    <i :class="progressStore.isFavoriteWord(word.id) ? 'pi pi-star-fill' : 'pi pi-star'"></i>
-                  </button>
-                  <button
-                    class="lw-icon-btn learned-btn"
-                    :class="{ active: progressStore.isWordLearned(word.id) }"
-                    @click="progressStore.toggleWordLearned(word.id)"
-                    :title="$t('dictionary.markAsLearned')"
-                    type="button"
-                  >
-                    <i :class="progressStore.isWordLearned(word.id) ? 'pi pi-check-circle' : 'pi pi-circle'"></i>
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="word.pronunciation" class="lw-pron">{{ word.pronunciation }}</div>
-
-              <div
-                class="lw-translation"
-                :class="{ blurred: hideVocabTranslations && !revealedWordIds.includes(word.id) }"
-              >
-                {{ word.translation }}
-              </div>
-              <div
-                v-if="hideVocabTranslations && !revealedWordIds.includes(word.id)"
-                class="reveal-hint"
-              >
-                {{ $t('lesson.vocab.tapToReveal') }}
+                <div class="example-russian">{{ example.russian }}</div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- STEP 3: EXAMPLES -->
-      <section v-if="currentStep === 'examples'" class="examples-section fade-in">
-        <div class="content-card">
-          <div class="vocab-header-bar">
-            <div>
-              <h2>{{ $t('lesson.stepShort.examples') }}</h2>
-              <p class="vocab-subtitle">{{ $t('lesson.hints.examples') }}</p>
-            </div>
-            <button
-              class="btn btn-sm"
-              :class="hideExampleTranslations ? 'btn-primary' : 'btn-outline'"
-              @click="hideExampleTranslations = !hideExampleTranslations; revealedExampleIndexes = []"
-              type="button"
-            >
-              <i :class="hideExampleTranslations ? 'pi pi-eye' : 'pi pi-eye-slash'"></i>
-              <span>{{ $t(hideExampleTranslations ? 'lesson.vocab.showAll' : 'lesson.vocab.selfCheck') }}</span>
-            </button>
-          </div>
-
-          <div class="examples-grid">
-            <div
-              v-for="(example, index) in lesson.content.examples"
-              :key="index"
-              class="example-card"
-              :class="{ interactive: hideExampleTranslations }"
-              @click="toggleRevealExample(index)"
-            >
-              <div class="example-indonesian">
-                <span class="example-term">{{ example.indonesian }}</span>
-                <button
-                  class="audio-btn-sm"
-                  @click.stop="speak(example.indonesian)"
-                  :title="$t('sound.toggle')"
-                  type="button"
-                >
-                  🔊
-                </button>
-                <span class="example-phonetic" v-if="example.indonesian">
-                  {{ transcribe(example.indonesian, langStore.targetLang === 'id' ? 'id' : 'ru') }}
-                </span>
-              </div>
-              <div
-                class="example-russian"
-                :class="{ blurred: hideExampleTranslations && !revealedExampleIndexes.includes(index) }"
-              >
-                {{ example.russian }}
-              </div>
-              <div
-                v-if="hideExampleTranslations && !revealedExampleIndexes.includes(index)"
-                class="reveal-hint"
-              >
-                {{ $t('lesson.vocab.tapToReveal') }}
-              </div>
-              <div v-if="example.notes" class="example-notes">
-                {{ example.notes }}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- STEP 4: EXERCISES -->
+      <!-- STEP 2: UNIFIED FLOW PRACTICE -->
       <section v-if="currentStep === 'exercises'" class="exercises-section fade-in">
         <div v-if="lesson.id === 17 && isCompleted" class="completion-card fade-in">
           <div class="completion-badge"><i class="pi pi-trophy"></i></div>
@@ -567,88 +400,56 @@ function resetLessonProgress() {
 
         <AIChatView v-else-if="lesson.id === 17" :lessonMode="true" />
 
-        <ExercisePlayer
+        <FlowSessionPlayer
           v-else
-          ref="exercisePlayerRef"
-          :exercises="lessonExercises"
-          :lessonId="lesson.id"
-        >
-          <template #completion>
-            <div class="completion-card fade-in">
-              <div class="completion-badge"><i class="pi pi-check-circle"></i></div>
-              <h2>{{ $t('exercise.completion.title') }}</h2>
-              <p>{{ $t('lesson.successMessage') }}</p>
-
-              <div v-if="lessonWords.length > 0" class="completion-summary-pill">
-                <i class="pi pi-book"></i>
-                <span>{{ $t('lesson.completionWordsUnlocked', { count: lessonWords.length }) }}</span>
-              </div>
-
-              <div class="completion-actions">
-                <button
-                  v-if="nextLesson"
-                  class="btn btn-primary btn-lg"
-                  @click="navigateLesson(nextLesson.id)"
-                >
-                  <span>{{ $t('exercise.completion.nextLesson') }}</span>
-                </button>
-                <button
-                  v-else
-                  class="btn btn-primary btn-lg"
-                  @click="router.push(`/${langStore.interfaceLang}/${langStore.targetLang}/progress`)"
-                >
-                  {{ $t('exercise.completion.viewProgress') }}
-                </button>
-                <button class="btn btn-outline" @click="resetLessonProgress">
-                  {{ $t('lesson.resetLessonProgress') }}
-                </button>
-              </div>
-            </div>
-          </template>
-        </ExercisePlayer>
+          ref="flowPlayerRef"
+          :lesson-id="lesson.id"
+          :lesson-word-ids="lessonWordIds"
+          :lesson-exercises="lessonExercises"
+          :has-next-lesson="Boolean(nextLesson)"
+          @open-cheatsheet="showCheatSheet = true"
+          @next-lesson="nextLesson && navigateLesson(nextLesson.id)"
+        />
       </section>
     </main>
 
+    <!-- Cheat Sheet Dialog (Theory peek without leaving the flow) -->
+    <PDialog
+      v-model:visible="showCheatSheet"
+      modal
+      :header="$t('flow.cheatSheetTitle', { id: lesson.id })"
+      :style="{ width: '680px', maxWidth: '94vw' }"
+    >
+      <div class="cheatsheet-body">
+        <div
+          class="theory-text"
+          @click="onTheoryClick"
+          v-html="renderTheory(lesson?.content?.theory || '')"
+        ></div>
+        <div v-if="lesson.content.keyPoints?.length" class="key-points">
+          <h3>{{ $t('lesson.keyPoints') }}</h3>
+          <ul class="key-points-list" @click="onTheoryClick">
+            <li
+              v-for="(point, index) in lesson.content.keyPoints"
+              :key="index"
+              class="key-point-item"
+              v-html="renderKeyPoint(point)"
+            ></li>
+          </ul>
+        </div>
+      </div>
+    </PDialog>
+
     <!-- STEP NAVIGATION FOOTER -->
-    <footer class="lesson-footer">
+    <footer v-if="currentStep === 'theory'" class="lesson-footer">
       <div class="step-navigation-buttons">
-        <!-- Under Theory -->
-        <div v-if="currentStep === 'theory'" class="single-next">
+        <div class="single-next">
           <button
             class="btn btn-primary btn-lg"
-            @click="goToStep(hasVocabulary ? 'vocabulary' : 'examples')"
+            @click="goToStep('exercises')"
           >
-            {{ hasVocabulary ? $t('lesson.continueToVocabulary') : $t('lesson.continueToExamples') }}
-          </button>
-        </div>
-
-        <!-- Under Vocabulary -->
-        <div v-else-if="currentStep === 'vocabulary'" class="split-buttons">
-          <button class="btn btn-outline" @click="goToStep('theory')">
-            {{ $t('lesson.backToTheory') }}
-          </button>
-          <button class="btn btn-primary btn-lg" @click="goToStep('examples')">
-            {{ $t('lesson.continueToExamples') }}
-          </button>
-        </div>
-
-        <!-- Under Examples -->
-        <div v-else-if="currentStep === 'examples'" class="split-buttons">
-          <button
-            class="btn btn-outline"
-            @click="goToStep(hasVocabulary ? 'vocabulary' : 'theory')"
-          >
-            {{ hasVocabulary ? $t('lesson.backToVocabulary') : $t('lesson.backToTheory') }}
-          </button>
-          <button class="btn btn-primary btn-lg" @click="goToStep('exercises')">
-            {{ $t('lesson.continueToExercises') }}
-          </button>
-        </div>
-
-        <!-- Under Exercises -->
-        <div v-else-if="currentStep === 'exercises' && !isCompleted" class="split-buttons">
-          <button class="btn btn-outline" @click="goToStep('examples')">
-            {{ $t('lesson.backToExamples') }}
+            <i class="pi pi-play"></i>
+            <span>{{ $t('flow.startPractice') }}</span>
           </button>
         </div>
       </div>
@@ -1094,6 +895,24 @@ function resetLessonProgress() {
   justify-content: center;
   flex-wrap: wrap;
   margin-top: 0.5rem;
+}
+
+.inline-examples-box {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.inline-examples-box h3 {
+  font-size: 1rem;
+  color: var(--text-h);
+  margin: 0 0 0.75rem;
+}
+
+.cheatsheet-body {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-right: 0.25rem;
 }
 
 .not-found {

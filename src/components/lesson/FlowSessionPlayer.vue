@@ -1,0 +1,1285 @@
+<script setup lang="ts">
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { useProgressStore } from "../../stores/progress";
+import { useLanguageStore } from "../../stores/language";
+import { useVocabulary } from "../../composables/useVocabulary";
+import { useSpeech } from "../../composables/useSpeech";
+import { useSound } from "../../composables/useSound";
+import { evaluateTextAnswer } from "../../utils/textMatch";
+import { buildFlowSession, type FlowItem } from "../../utils/flowEngine";
+import type { DictionaryWord, Exercise } from "../../utils/types";
+
+const props = defineProps<{
+  lessonId: number;
+  lessonWordIds: number[];
+  lessonExercises: Exercise[];
+  hasNextLesson: boolean;
+}>();
+
+const emit = defineEmits<{
+  (e: "open-cheatsheet"): void;
+  (e: "next-lesson"): void;
+  (e: "session-finished"): void;
+}>();
+
+const progressStore = useProgressStore();
+const langStore = useLanguageStore();
+const { vocabulary } = useVocabulary();
+const { speak, speakSlow } = useSpeech();
+const { isSoundEnabled } = useSound();
+
+const queue = ref<FlowItem[]>([]);
+const currentIndex = ref(0);
+const answered = ref(false);
+const isCorrect = ref(false);
+const isTypoAccepted = ref(false);
+const selectedOption = ref("");
+const typedAnswer = ref("");
+const showHint = ref(false);
+const sessionDone = ref(false);
+
+const correctCount = ref(0);
+const totalAttempts = ref(0);
+const touchedWordIds = ref<number[]>([]);
+const justMasteredIds = ref<number[]>([]);
+const retryCounts = new Map<string, number>();
+
+const inputRef = ref<HTMLInputElement | null>(null);
+
+const currentItem = computed<FlowItem | null>(() => {
+  if (sessionDone.value || currentIndex.value >= queue.value.length) return null;
+  return queue.value[currentIndex.value] || null;
+});
+
+const progressPct = computed(() => {
+  if (queue.value.length === 0) return 0;
+  if (sessionDone.value) return 100;
+  return Math.round((currentIndex.value / queue.value.length) * 100);
+});
+
+const accuracyPct = computed(() => {
+  if (totalAttempts.value === 0) return 100;
+  return Math.round((correctCount.value / totalAttempts.value) * 100);
+});
+
+const lessonMemorySummary = computed(() =>
+  progressStore.getMemorySummary(
+    props.lessonWordIds.length > 0 ? props.lessonWordIds : undefined,
+  ),
+);
+
+const globalMemorySummary = computed(() => progressStore.getMemorySummary());
+
+const touchedWordsList = computed(() => {
+  const byId = new Map(vocabulary.value.map((w) => [w.id, w]));
+  return touchedWordIds.value
+    .map((id) => byId.get(id))
+    .filter((w): w is DictionaryWord => Boolean(w));
+});
+
+const isTextInputItem = computed(() => {
+  const item = currentItem.value;
+  if (!item) return false;
+  if (item.kind === "word_type") return true;
+  if (item.kind === "lesson_exercise" && item.exercise) {
+    return item.exercise.type !== "multipleChoice";
+  }
+  return false;
+});
+
+const expectedAnswerText = computed(() => {
+  const item = currentItem.value;
+  if (!item) return "";
+  if (item.kind === "lesson_exercise" && item.exercise) {
+    const ans = item.exercise.correctAnswer;
+    return Array.isArray(ans) ? ans[0] : ans;
+  }
+  return item.correctOption || item.word?.word || "";
+});
+
+const hintText = computed(() => {
+  const ans = expectedAnswerText.value.trim();
+  if (!ans) return "";
+  const words = ans.split(/\s+/);
+  return words
+    .map((w) => (w.length <= 2 ? w[0] + "…" : w.slice(0, Math.min(2, w.length)) + "…"))
+    .join(" ");
+});
+
+function startNewSession() {
+  retryCounts.clear();
+  const lp = progressStore.lessonProgress(props.lessonId);
+  const items = buildFlowSession({
+    lessonId: props.lessonId,
+    lessonWordIds: props.lessonWordIds,
+    allVocabulary: vocabulary.value,
+    lessonExercises: props.lessonExercises,
+    dueWordIds: progressStore.dueWordIds,
+    completedExerciseIds: lp?.completedExercises || [],
+    getMemoryLevel: (id) => progressStore.getWordMemoryLevel(id),
+  });
+
+  queue.value = items;
+  currentIndex.value = 0;
+  answered.value = false;
+  isCorrect.value = false;
+  isTypoAccepted.value = false;
+  selectedOption.value = "";
+  typedAnswer.value = "";
+  showHint.value = false;
+  sessionDone.value = items.length === 0;
+  correctCount.value = 0;
+  totalAttempts.value = 0;
+  touchedWordIds.value = [];
+  justMasteredIds.value = [];
+
+  nextTick(onStepShown);
+}
+
+function onStepShown() {
+  const item = currentItem.value;
+  if (!item) return;
+  if (isSoundEnabled.value) {
+    if (item.kind === "word_listen" && item.word) {
+      speak(item.word.word);
+    } else if (item.kind === "word_recognize" && item.word) {
+      speak(item.word.word);
+    }
+  }
+  if (isTextInputItem.value) {
+    nextTick(() => inputRef.value?.focus());
+  }
+}
+
+watch(
+  () => [props.lessonId, langStore.targetLang],
+  () => {
+    startNewSession();
+  },
+  { immediate: true },
+);
+
+function recordTouchedWord(wordId: number) {
+  if (!touchedWordIds.value.includes(wordId)) {
+    touchedWordIds.value.push(wordId);
+  }
+}
+
+function finishAnswer(correct: boolean, typoAccepted = false) {
+  const item = currentItem.value;
+  if (!item || answered.value) return;
+
+  answered.value = true;
+  isCorrect.value = correct;
+  isTypoAccepted.value = typoAccepted;
+  totalAttempts.value += 1;
+  if (correct) correctCount.value += 1;
+
+  // Update 3-phase memory / exercise progress
+  if (item.word) {
+    recordTouchedWord(item.word.id);
+    const res = progressStore.recordFlowWordAnswer(item.word.id, correct);
+    if (res.justMastered && !justMasteredIds.value.includes(item.word.id)) {
+      justMasteredIds.value.push(item.word.id);
+    }
+    if (isSoundEnabled.value && (item.kind === "word_recall" || item.kind === "word_type")) {
+      speak(item.word.word);
+    }
+  } else if (item.exercise) {
+    if (correct) {
+      progressStore.completeExercise(props.lessonId, item.exercise.id, item.exercise.points || 10);
+      progressStore.resolveExerciseMistake(item.exercise.id);
+    } else {
+      progressStore.recordExerciseMistake(item.exercise.id);
+    }
+  }
+
+  // Karpicke drop-with-reinsertion: on mistake, gently bring back 2-3 steps later inside this same flow
+  if (!correct) {
+    const baseKey = item.word ? `w_${item.word.id}` : `e_${item.exercise?.id}`;
+    const prevRetries = retryCounts.get(baseKey) || 0;
+    if (prevRetries < 2) {
+      retryCounts.set(baseKey, prevRetries + 1);
+      const clone: FlowItem = {
+        ...item,
+        uid: `${item.uid}_retry_${prevRetries + 1}`,
+        source: "retry",
+      };
+      const insertAt = Math.min(queue.value.length, currentIndex.value + 3);
+      queue.value.splice(insertAt, 0, clone);
+    }
+  }
+}
+
+function chooseOption(option: string) {
+  if (answered.value || !currentItem.value) return;
+  selectedOption.value = option;
+  const expected = expectedAnswerText.value;
+  const ok = option.trim().toLowerCase() === expected.trim().toLowerCase();
+  finishAnswer(ok, false);
+}
+
+function submitText() {
+  if (answered.value || !currentItem.value || !typedAnswer.value.trim()) return;
+  const item = currentItem.value;
+  const rawExpected =
+    item.kind === "lesson_exercise" && item.exercise
+      ? item.exercise.correctAnswer
+      : expectedAnswerText.value;
+  const expectedStr = Array.isArray(rawExpected)
+    ? rawExpected.join(" | ")
+    : rawExpected;
+
+  const evalRes = evaluateTextAnswer(typedAnswer.value, expectedStr);
+  finishAnswer(evalRes.isCorrect, evalRes.isTypoAccepted);
+}
+
+function skipAsDontKnow() {
+  if (answered.value || !currentItem.value) return;
+  finishAnswer(false, false);
+}
+
+function nextStep() {
+  if (!answered.value) return;
+  answered.value = false;
+  isCorrect.value = false;
+  isTypoAccepted.value = false;
+  selectedOption.value = "";
+  typedAnswer.value = "";
+  showHint.value = false;
+
+  if (currentIndex.value < queue.value.length - 1) {
+    currentIndex.value += 1;
+    nextTick(onStepShown);
+  } else {
+    sessionDone.value = true;
+    progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
+    emit("session-finished");
+  }
+}
+
+function onKeyDown(e: KeyboardEvent) {
+  if (sessionDone.value || !currentItem.value) return;
+  if (e.key === "Enter") {
+    if (answered.value) {
+      e.preventDefault();
+      nextStep();
+    } else if (isTextInputItem.value && typedAnswer.value.trim()) {
+      e.preventDefault();
+      submitText();
+    }
+    return;
+  }
+  if (!answered.value && !isTextInputItem.value && ["1", "2", "3", "4"].includes(e.key)) {
+    const opts =
+      currentItem.value.kind === "lesson_exercise"
+        ? currentItem.value.exercise?.options
+        : currentItem.value.options;
+    const idx = Number(e.key) - 1;
+    if (opts && opts[idx]) {
+      e.preventDefault();
+      chooseOption(opts[idx]);
+    }
+  }
+}
+
+onMounted(() => {
+  window.addEventListener("keydown", onKeyDown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", onKeyDown);
+});
+
+function stageLabelKey(wordId: number): string {
+  const stage = progressStore.getWordMemoryStage(wordId);
+  if (stage === "long") return "flow.stage.long";
+  if (stage === "medium") return "flow.stage.medium";
+  if (stage === "short") return "flow.stage.short";
+  return "flow.stage.new";
+}
+
+defineExpose({
+  restart: startNewSession,
+});
+</script>
+
+<template>
+  <div class="flow-player">
+    <!-- Active Flow Session -->
+    <div v-if="!sessionDone && currentItem" class="flow-card content-card fade-in">
+      <!-- Top Progress & Cheat-Sheet Bar -->
+      <div class="flow-topbar">
+        <div class="flow-progress-wrap">
+          <div class="flow-progress-track">
+            <div class="flow-progress-fill" :style="{ width: progressPct + '%' }"></div>
+          </div>
+          <span class="flow-counter">{{ currentIndex + 1 }} / {{ queue.length }}</span>
+        </div>
+
+        <button
+          class="cheatsheet-btn"
+          type="button"
+          @click="emit('open-cheatsheet')"
+        >
+          <i class="pi pi-lightbulb"></i>
+          <span>{{ $t('flow.cheatSheet') }}</span>
+        </button>
+      </div>
+
+      <!-- Source / Memory Phase Badge -->
+      <div class="flow-badge-row">
+        <span class="flow-source-pill" :class="currentItem.source">
+          {{ $t('flow.source.' + currentItem.source) }}
+        </span>
+        <span v-if="currentItem.word" class="flow-memory-dots" :title="$t(stageLabelKey(currentItem.word.id))">
+          <span
+            v-for="n in 5"
+            :key="n"
+            class="mem-dot"
+            :class="{ filled: n <= progressStore.getWordMemoryLevel(currentItem.word.id) }"
+          ></span>
+        </span>
+      </div>
+
+      <!-- Prompt Area -->
+      <div class="flow-prompt-area">
+        <!-- 1. Word Recognize (target -> native) -->
+        <template v-if="currentItem.kind === 'word_recognize' && currentItem.word">
+          <p class="flow-instruction">{{ $t('flow.prompt.recognize') }}</p>
+          <div class="flow-target-word-row">
+            <h2 class="flow-big-word">{{ currentItem.word.word }}</h2>
+            <button
+              class="audio-circle-btn"
+              type="button"
+              @click="speak(currentItem.word.word)"
+              :title="$t('listening.playNormal')"
+            >
+              🔊
+            </button>
+            <button
+              class="audio-circle-btn slow"
+              type="button"
+              @click="speakSlow(currentItem.word.word)"
+              :title="$t('sound.slow')"
+            >
+              🐢
+            </button>
+          </div>
+          <div v-if="currentItem.word.pronunciation" class="flow-phonetic">
+            {{ currentItem.word.pronunciation }}
+          </div>
+        </template>
+
+        <!-- 2. Word Recall (native -> target) -->
+        <template v-else-if="currentItem.kind === 'word_recall' && currentItem.word">
+          <p class="flow-instruction">{{ $t('flow.prompt.recall') }}</p>
+          <h2 class="flow-big-word">{{ currentItem.word.translation }}</h2>
+        </template>
+
+        <!-- 3. Word Listen (audio -> native) -->
+        <template v-else-if="currentItem.kind === 'word_listen' && currentItem.word">
+          <p class="flow-instruction">{{ $t('flow.prompt.listen') }}</p>
+          <div class="flow-listen-controls">
+            <button
+              class="listen-primary-btn"
+              type="button"
+              @click="speak(currentItem.word.word)"
+            >
+              <i class="pi pi-volume-up"></i>
+              <span>{{ $t('listening.playNormal') }}</span>
+            </button>
+            <button
+              class="listen-slow-btn"
+              type="button"
+              @click="speakSlow(currentItem.word.word)"
+            >
+              🐢 {{ $t('listening.playSlow') }}
+            </button>
+          </div>
+          <div v-if="answered" class="flow-listen-reveal">
+            <strong>{{ currentItem.word.word }}</strong>
+            <span v-if="currentItem.word.pronunciation" class="flow-phonetic">
+              {{ currentItem.word.pronunciation }}
+            </span>
+          </div>
+        </template>
+
+        <!-- 4. Word Type (native -> type target) -->
+        <template v-else-if="currentItem.kind === 'word_type' && currentItem.word">
+          <p class="flow-instruction">{{ $t('flow.prompt.type') }}</p>
+          <h2 class="flow-big-word">{{ currentItem.word.translation }}</h2>
+        </template>
+
+        <!-- 5. Lesson Phrase / Grammar Exercise -->
+        <template v-else-if="currentItem.kind === 'lesson_exercise' && currentItem.exercise">
+          <p class="flow-instruction">{{ $t('flow.prompt.exercise') }}</p>
+          <h3 class="flow-exercise-question">{{ currentItem.exercise.question }}</h3>
+        </template>
+      </div>
+
+      <!-- Answer Options (Multiple Choice) -->
+      <div
+        v-if="!isTextInputItem"
+        class="flow-options-grid"
+      >
+        <button
+          v-for="(opt, idx) in currentItem.kind === 'lesson_exercise'
+            ? currentItem.exercise?.options || []
+            : currentItem.options || []"
+          :key="opt"
+          class="flow-option-btn"
+          :class="{
+            correct: answered && opt.trim().toLowerCase() === expectedAnswerText.trim().toLowerCase(),
+            wrong: answered && selectedOption === opt && !isCorrect,
+            muted: answered && selectedOption !== opt && opt.trim().toLowerCase() !== expectedAnswerText.trim().toLowerCase(),
+          }"
+          :disabled="answered"
+          type="button"
+          @click="chooseOption(opt)"
+        >
+          <span class="opt-num">{{ idx + 1 }}</span>
+          <span class="opt-text">{{ opt }}</span>
+        </button>
+      </div>
+
+      <!-- Text Input Area -->
+      <div v-else class="flow-input-area">
+        <div class="flow-input-row">
+          <input
+            ref="inputRef"
+            v-model="typedAnswer"
+            type="text"
+            class="form-input flow-text-input"
+            :disabled="answered"
+            :placeholder="$t('flow.typePlaceholder')"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <button
+            v-if="!answered"
+            class="btn btn-primary"
+            type="button"
+            :disabled="!typedAnswer.trim()"
+            @click="submitText"
+          >
+            {{ $t('exercise.check') }}
+          </button>
+        </div>
+
+        <div v-if="!answered" class="flow-input-helpers">
+          <button
+            v-if="!showHint"
+            class="link-helper-btn"
+            type="button"
+            @click="showHint = true"
+          >
+            <i class="pi pi-question-circle"></i>
+            <span>{{ $t('flow.showHint') }}</span>
+          </button>
+          <span v-else class="hint-chip">{{ hintText }}</span>
+
+          <button
+            class="link-helper-btn muted"
+            type="button"
+            @click="skipAsDontKnow"
+          >
+            {{ $t('flow.dontKnow') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Feedback Banner -->
+      <div
+        v-if="answered"
+        class="flow-feedback"
+        :class="isCorrect ? 'is-correct' : 'is-wrong'"
+      >
+        <div class="fb-main">
+          <div class="fb-title-row">
+            <i :class="isCorrect ? 'pi pi-check-circle' : 'pi pi-info-circle'"></i>
+            <strong>
+              {{
+                isCorrect
+                  ? isTypoAccepted
+                    ? $t('flow.feedback.typoAccepted')
+                    : $t('flow.feedback.correct')
+                  : $t('flow.feedback.willRepeat')
+              }}
+            </strong>
+          </div>
+
+          <p v-if="!isCorrect || isTypoAccepted" class="fb-correct-line">
+            <span>{{ $t('flow.feedback.answer') }}:</span>
+            <strong>{{ expectedAnswerText }}</strong>
+            <button
+              v-if="currentItem.word"
+              class="audio-btn-inline"
+              type="button"
+              @click="speak(currentItem.word.word)"
+            >
+              🔊
+            </button>
+          </p>
+
+          <p v-if="currentItem.word?.examples?.[0]" class="fb-example">
+            <span class="fb-ex-target">{{ currentItem.word.examples[0].sentence }}</span>
+            <button
+              class="audio-btn-inline"
+              type="button"
+              @click="speak(currentItem.word.examples[0].sentence)"
+            >
+              🔊
+            </button>
+            <span class="fb-ex-tr">— {{ currentItem.word.examples[0].translation }}</span>
+          </p>
+
+          <p v-else-if="currentItem.exercise?.explanation" class="fb-explanation">
+            {{ currentItem.exercise.explanation }}
+          </p>
+        </div>
+
+        <button class="btn btn-primary flow-next-btn" type="button" @click="nextStep">
+          <span>{{ currentIndex < queue.length - 1 ? $t('flow.next') : $t('flow.finish') }}</span>
+          <i class="pi pi-arrow-right"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Lesson Summary / Completion Screen -->
+    <div v-else class="flow-summary content-card fade-in">
+      <div class="summary-hero">
+        <div class="summary-icon"><i class="pi pi-check-circle"></i></div>
+        <h2>{{ $t('flow.summary.title') }}</h2>
+        <p class="summary-sub">
+          {{ $t('flow.summary.subtitle', { accuracy: accuracyPct, steps: totalAttempts }) }}
+        </p>
+      </div>
+
+      <!-- 3 Memory Phase Counters -->
+      <div class="memory-counters-grid">
+        <div class="mem-counter mastered">
+          <span class="mc-val">{{ lessonMemorySummary.mastered }}</span>
+          <span class="mc-lbl">{{ $t('flow.summary.mastered') }}</span>
+        </div>
+        <div class="mem-counter in-progress">
+          <span class="mc-val">{{ lessonMemorySummary.inProgress }}</span>
+          <span class="mc-lbl">{{ $t('flow.summary.inProgress') }}</span>
+        </div>
+        <div class="mem-counter unseen">
+          <span class="mc-val">{{ lessonMemorySummary.unseen }}</span>
+          <span class="mc-lbl">{{ $t('flow.summary.remaining') }}</span>
+        </div>
+      </div>
+
+      <p class="course-memory-note">
+        {{
+          $t('flow.summary.courseTotal', {
+            mastered: globalMemorySummary.mastered,
+            inProgress: globalMemorySummary.inProgress,
+          })
+        }}
+      </p>
+
+      <!-- Words Practiced in This Session -->
+      <div v-if="touchedWordsList.length > 0" class="practiced-words-box">
+        <h3>{{ $t('flow.summary.wordsPracticed') }}</h3>
+        <div class="practiced-words-list">
+          <div
+            v-for="word in touchedWordsList"
+            :key="word.id"
+            class="pw-row"
+            :class="{ 'just-mastered': justMasteredIds.includes(word.id) }"
+          >
+            <div class="pw-left">
+              <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
+              <strong class="pw-word">{{ word.word }}</strong>
+              <span class="pw-tr">— {{ word.translation }}</span>
+            </div>
+            <div class="pw-right">
+              <span class="pw-stage" :class="progressStore.getWordMemoryStage(word.id)">
+                {{ $t(stageLabelKey(word.id)) }}
+              </span>
+              <span class="flow-memory-dots">
+                <span
+                  v-for="n in 5"
+                  :key="n"
+                  class="mem-dot"
+                  :class="{ filled: n <= progressStore.getWordMemoryLevel(word.id) }"
+                ></span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="summary-actions">
+        <button class="btn btn-primary btn-lg" type="button" @click="startNewSession">
+          <i class="pi pi-bolt"></i>
+          <span>{{ $t('flow.summary.morePractice') }}</span>
+        </button>
+        <button
+          v-if="hasNextLesson"
+          class="btn btn-secondary btn-lg"
+          type="button"
+          @click="emit('next-lesson')"
+        >
+          <span>{{ $t('exercise.completion.nextLesson') }}</span>
+          <i class="pi pi-arrow-right"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.flow-player {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.flow-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.flow-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.flow-progress-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.flow-progress-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.flow-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary-gradient);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flow-counter {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cheatsheet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.35rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-h);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.cheatsheet-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.flow-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.flow-source-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  letter-spacing: 0.01em;
+}
+
+.flow-source-pill.new {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284c7;
+}
+
+.flow-source-pill.reinforce {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.flow-source-pill.review {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.flow-source-pill.lesson_phrase {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.flow-source-pill.retry {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+}
+
+.flow-memory-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mem-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background 0.2s ease;
+}
+
+.mem-dot.filled {
+  background: var(--success);
+}
+
+.flow-prompt-area {
+  text-align: center;
+  padding: 0.6rem 0.25rem;
+}
+
+.flow-instruction {
+  font-size: 0.88rem;
+  color: var(--muted);
+  margin: 0 0 0.65rem;
+}
+
+.flow-target-word-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.flow-big-word {
+  font-family: var(--font-display);
+  font-size: 1.95rem;
+  font-weight: 800;
+  color: var(--text-h);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.flow-exercise-question {
+  font-size: 1.22rem;
+  font-weight: 700;
+  color: var(--text-h);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.flow-phonetic {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-top: 0.35rem;
+}
+
+.audio-circle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.audio-circle-btn:hover {
+  border-color: var(--primary);
+  transform: scale(1.06);
+}
+
+.flow-listen-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.listen-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.8rem 1.4rem;
+  border-radius: 999px;
+  border: none;
+  background: var(--primary-solid);
+  color: var(--primary-on-solid);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.32);
+  transition: transform 0.15s ease;
+}
+
+.listen-primary-btn:hover {
+  transform: translateY(-1px);
+}
+
+.listen-slow-btn {
+  padding: 0.65rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-h);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.flow-listen-reveal {
+  margin-top: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 1.05rem;
+  color: var(--text-h);
+}
+
+.flow-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.65rem;
+}
+
+.flow-option-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-h);
+  font-size: 0.96rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.flow-option-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  transform: translateY(-1px);
+}
+
+.flow-option-btn.correct {
+  border-color: var(--option-correct-border);
+  background: var(--option-correct-bg);
+  color: #15803d;
+}
+
+.flow-option-btn.wrong {
+  border-color: var(--option-wrong-border);
+  background: var(--option-wrong-bg);
+  color: #b91c1c;
+}
+
+.flow-option-btn.muted {
+  opacity: 0.52;
+}
+
+.opt-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.opt-text {
+  line-height: 1.3;
+}
+
+.flow-input-area {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.flow-input-row {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.flow-text-input {
+  flex: 1;
+  font-size: 1.02rem;
+}
+
+.flow-input-helpers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.link-helper-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.2rem 0.3rem;
+}
+
+.link-helper-btn.muted {
+  color: var(--muted);
+}
+
+.hint-chip {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.flow-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.1rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.flow-feedback.is-correct {
+  background: var(--feedback-correct-bg);
+  border-color: var(--feedback-correct-border);
+}
+
+.flow-feedback.is-wrong {
+  background: var(--feedback-wrong-bg);
+  border-color: var(--feedback-wrong-border);
+}
+
+.fb-main {
+  flex: 1;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.fb-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.96rem;
+  color: var(--text-h);
+}
+
+.flow-feedback.is-correct .fb-title-row i {
+  color: var(--success);
+}
+
+.flow-feedback.is-wrong .fb-title-row i {
+  color: var(--danger);
+}
+
+.fb-correct-line {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.fb-example {
+  margin: 0.15rem 0 0;
+  font-size: 0.86rem;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.fb-ex-target {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.fb-ex-tr {
+  color: var(--muted);
+}
+
+.fb-explanation {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.flow-next-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+/* Summary */
+.flow-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.summary-hero {
+  text-align: center;
+}
+
+.summary-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.6rem;
+}
+
+.summary-hero h2 {
+  margin: 0 0 0.25rem;
+  color: var(--text-h);
+}
+
+.summary-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.memory-counters-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.7rem;
+}
+
+.mem-counter {
+  padding: 0.9rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.mem-counter.mastered {
+  border-color: rgba(22, 163, 74, 0.35);
+  background: var(--success-soft);
+}
+
+.mem-counter.in-progress {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: var(--warning-soft);
+}
+
+.mc-val {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--text-h);
+  line-height: 1.1;
+}
+
+.mc-lbl {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.course-memory-note {
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin: -0.4rem 0 0;
+}
+
+.practiced-words-box h3 {
+  font-size: 0.95rem;
+  color: var(--text-h);
+  margin: 0 0 0.6rem;
+}
+
+.practiced-words-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.pw-row.just-mastered {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.pw-left {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.pw-word {
+  color: var(--text-h);
+  font-size: 0.92rem;
+}
+
+.pw-tr {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.pw-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.pw-stage {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--muted);
+}
+
+.pw-stage.long {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pw-stage.medium {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pw-stage.short {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284c7;
+}
+
+.summary-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.audio-btn-inline {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 0.2rem;
+  font-size: 0.92rem;
+}
+
+.audio-btn-sm {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0.1rem;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .flow-options-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .flow-big-word {
+    font-size: 1.55rem;
+  }
+
+  .flow-input-row {
+    flex-direction: column;
+  }
+
+  .flow-feedback {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .flow-next-btn {
+    justify-content: center;
+  }
+
+  .memory-counters-grid {
+    gap: 0.45rem;
+  }
+
+  .mc-val {
+    font-size: 1.3rem;
+  }
+}
+</style>

@@ -99,6 +99,8 @@ export function mergeUserProgress(
         nextReviewAt: newer.nextReviewAt ?? a.nextReviewAt ?? b.nextReviewAt,
         ease: newer.ease ?? a.ease ?? b.ease,
         lapses: Math.max(a.lapses || 0, b.lapses || 0),
+        memoryLevel: Math.max(a.memoryLevel || 0, b.memoryLevel || 0),
+        lastIntervalBumpAt: latestIso(a.lastIntervalBumpAt, b.lastIntervalBumpAt),
       };
     }
   }

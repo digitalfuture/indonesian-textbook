@@ -94,30 +94,8 @@ export const useProgressStore = defineStore("progress", () => {
   }
 
   function syncLearnedWordsFromLessons() {
-    let updated = false;
-    const langStore = useLanguageStore();
-    const allLessons = langStore.targetLang === "id" ? lessonsId : lessonsRu;
-
-    for (const [lessonIdStr, lProgress] of Object.entries(progress.value.lessons)) {
-      if (lProgress.isCompleted) {
-        const lId = parseInt(lessonIdStr);
-        const lesson = allLessons.find((l) => l.id === lId);
-        if (lesson?.vocabulary) {
-          for (const wordId of lesson.vocabulary) {
-            const currentWord = progress.value.vocabulary[wordId];
-            if (!currentWord?.isLearned) {
-              progress.value.vocabulary[wordId] = {
-                isLearned: true,
-                learnedAt: lProgress.completedAt || new Date().toISOString(),
-                timesPracticed: currentWord?.timesPracticed || 1,
-              };
-              updated = true;
-            }
-          }
-        }
-      }
-    }
-
+    // Only reconcile statistics.wordsLearned from actual vocabulary mastery
+    // (never auto-mark untested lesson words as learned).
     const currentLearnedCount = Object.values(progress.value.vocabulary).filter(
       (w) => w.isLearned,
     ).length;
@@ -126,10 +104,6 @@ export const useProgressStore = defineStore("progress", () => {
       progress.value = updateStatistics(progress.value, {
         wordsLearned: currentLearnedCount,
       });
-      updated = true;
-    }
-
-    if (updated) {
       persist(false);
     }
   }
@@ -145,22 +119,9 @@ export const useProgressStore = defineStore("progress", () => {
     progress.value.lessons[lessonId] = {
       ...lesson,
       isCompleted: true,
-      completedAt: new Date().toISOString(),
+      completedAt: lesson.completedAt || new Date().toISOString(),
       score: Math.max(lesson.score, score),
     };
-
-    // Автоматически помечаем словарный запас этого урока как изученный
-    const lessonWords = getLessonWords(lessonId);
-    for (const wordId of lessonWords) {
-      const currentWord = progress.value.vocabulary[wordId];
-      if (!currentWord?.isLearned) {
-        progress.value.vocabulary[wordId] = {
-          isLearned: true,
-          learnedAt: new Date().toISOString(),
-          timesPracticed: currentWord?.timesPracticed || 1,
-        };
-      }
-    }
 
     const totalWordsLearned = Object.values(progress.value.vocabulary).filter(
       (w) => w.isLearned,
@@ -446,6 +407,174 @@ export const useProgressStore = defineStore("progress", () => {
     }
     return ids;
   });
+
+  // 3-фазная модель памяти для Единого Потока (Roediger & Karpicke / Nation / Expanding Retrieval)
+  // Уровень 0 = новое
+  // Уровень 1-2 = краткосрочная память (short): 10 мин -> 1 день
+  // Уровень 3-4 = среднесрочная память (medium): 3 дня -> 7 дней
+  // Уровень 5+  = долгосрочная память (long / усвоено): 14 -> 30 -> 60 дней
+  function getWordMemoryLevel(wordId: number): number {
+    const entry = progress.value.vocabulary[wordId];
+    if (!entry) return 0;
+    if (typeof entry.memoryLevel === "number") return entry.memoryLevel;
+    // Обратная совместимость со старыми записями
+    if (entry.isLearned) {
+      if ((entry.intervalDays || 0) >= 7) return 5;
+      if ((entry.intervalDays || 0) >= 3) return 4;
+      if ((entry.timesPracticed || 0) >= 2) return 3;
+      return 2;
+    }
+    return (entry.timesPracticed || 0) > 0 ? 1 : 0;
+  }
+
+  function getWordMemoryStage(wordId: number): "new" | "short" | "medium" | "long" {
+    const lvl = getWordMemoryLevel(wordId);
+    if (lvl <= 0) return "new";
+    if (lvl <= 2) return "short";
+    if (lvl <= 4) return "medium";
+    return "long";
+  }
+
+  function recordFlowWordAnswer(wordId: number, correct: boolean) {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const prev = progress.value.vocabulary[wordId] || {
+      isLearned: false,
+      timesPracticed: 0,
+      intervalDays: 0,
+      ease: 2.5,
+      lapses: 0,
+      memoryLevel: 0,
+    };
+
+    const prevLevel = getWordMemoryLevel(wordId);
+    let nextLevel = prevLevel;
+    let intervalDays = prev.intervalDays || 0;
+    let ease = prev.ease || 2.5;
+    let lapses = prev.lapses || 0;
+    let lastIntervalBumpAt = prev.lastIntervalBumpAt;
+    const nextDate = new Date(now.getTime());
+
+    if (!correct) {
+      lapses += 1;
+      ease = Math.max(1.3, ease - 0.2);
+      // Мягкий откат, чтобы слово сразу вернулось в закрепление
+      nextLevel = prevLevel >= 4 ? 2 : Math.max(0, prevLevel - 1);
+      intervalDays = 0;
+      nextDate.setMinutes(nextDate.getMinutes() + 5);
+    } else {
+      const hoursSinceLastBump = lastIntervalBumpAt
+        ? (now.getTime() - new Date(lastIntervalBumpAt).getTime()) / (1000 * 60 * 60)
+        : 999;
+
+      if (prevLevel < 2) {
+        // Краткосрочная фаза: 0 -> 1 (10 мин), 1 -> 2 (1 день)
+        nextLevel = prevLevel + 1;
+        if (nextLevel === 1) {
+          intervalDays = 0;
+          nextDate.setMinutes(nextDate.getMinutes() + 10);
+        } else {
+          intervalDays = 1;
+          nextDate.setDate(nextDate.getDate() + 1);
+          lastIntervalBumpAt = nowIso;
+        }
+      } else if (hoursSinceLastBump >= 8 || !prev.nextReviewAt || new Date(prev.nextReviewAt).getTime() <= now.getTime()) {
+        // Среднесрочная -> Долгосрочная: повышение уровня происходит через реальный интервал
+        nextLevel = Math.min(7, prevLevel + 1);
+        lastIntervalBumpAt = nowIso;
+        if (nextLevel === 3) {
+          intervalDays = 3;
+        } else if (nextLevel === 4) {
+          intervalDays = 7;
+        } else if (nextLevel === 5) {
+          intervalDays = 14;
+        } else if (nextLevel === 6) {
+          intervalDays = 30;
+        } else {
+          intervalDays = 60;
+        }
+        ease = Math.min(2.8, ease + 0.08);
+        nextDate.setDate(nextDate.getDate() + intervalDays);
+      } else {
+        // Повторное верное извлечение в тот же день: укрепляем, но ждём паузы для следующего уровня
+        nextLevel = prevLevel;
+        if (!prev.nextReviewAt) {
+          intervalDays = Math.max(1, intervalDays);
+          nextDate.setDate(nextDate.getDate() + intervalDays);
+        } else {
+          nextDate.setTime(new Date(prev.nextReviewAt).getTime());
+        }
+      }
+    }
+
+    const nowMastered = nextLevel >= 5;
+    const justMastered = nowMastered && prevLevel < 5;
+
+    progress.value.vocabulary[wordId] = {
+      ...prev,
+      isLearned: nowMastered,
+      learnedAt: nowMastered ? prev.learnedAt || nowIso : undefined,
+      timesPracticed: (prev.timesPracticed || 0) + 1,
+      lastPracticed: nowIso,
+      intervalDays,
+      nextReviewAt: nextDate.toISOString(),
+      ease,
+      lapses,
+      memoryLevel: nextLevel,
+      lastIntervalBumpAt,
+    };
+
+    progress.value = updateStatistics(progress.value, {
+      wordsLearned: Object.values(progress.value.vocabulary).filter(
+        (w) => w.isLearned,
+      ).length,
+      totalPoints: progress.value.statistics.totalPoints + (correct ? 5 : 0),
+    });
+    progress.value = updateStreak(progress.value);
+    checkAchievements();
+    persist();
+
+    const stage: "new" | "short" | "medium" | "long" =
+      nextLevel <= 0 ? "new" : nextLevel <= 2 ? "short" : nextLevel <= 4 ? "medium" : "long";
+
+    return { prevLevel, nextLevel, stage, justMastered };
+  }
+
+  function getMemorySummary(wordIds?: number[]) {
+    const langStore = useLanguageStore();
+    const allIds =
+      wordIds ??
+      (langStore.targetLang === "id" ? vocabularyId : vocabularyRu).map((w) => w.id);
+    const now = Date.now();
+    let mastered = 0;
+    let shortTerm = 0;
+    let mediumTerm = 0;
+    let unseen = 0;
+    let dueCount = 0;
+
+    for (const id of allIds) {
+      const stage = getWordMemoryStage(id);
+      if (stage === "long") mastered++;
+      else if (stage === "medium") mediumTerm++;
+      else if (stage === "short") shortTerm++;
+      else unseen++;
+
+      const entry = progress.value.vocabulary[id];
+      if (entry?.nextReviewAt && new Date(entry.nextReviewAt).getTime() <= now) {
+        dueCount++;
+      }
+    }
+
+    return {
+      total: allIds.length,
+      mastered,
+      inProgress: shortTerm + mediumTerm,
+      shortTerm,
+      mediumTerm,
+      unseen,
+      dueCount,
+    };
+  }
 
   // Журнал ошибок по упражнениям
   function recordExerciseMistake(exerciseId: number) {
@@ -736,6 +865,10 @@ export const useProgressStore = defineStore("progress", () => {
     markThematicWordLearned,
     reviewWordSRS,
     getNextReviewIntervalPreview,
+    getWordMemoryLevel,
+    getWordMemoryStage,
+    recordFlowWordAnswer,
+    getMemorySummary,
     recordExerciseMistake,
     resolveExerciseMistake,
     practiceWord,
