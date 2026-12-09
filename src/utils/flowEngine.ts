@@ -1,6 +1,7 @@
 import type { DictionaryWord, Exercise } from "./types";
 
 export type FlowItemKind =
+  | "word_intro" // Stage 0 (Meet): 2-second micro-card introducing a brand-new word (no blind quiz)
   | "word_recognize" // Stage 1 (Read): target -> native (4 options + audio + dashed hint)
   | "word_listen" // Stage 2 (Listen): audio -> native (4 options)
   | "word_recall" // Stage 2 (Active pick): native -> target (4 options)
@@ -445,6 +446,16 @@ function makeWordItem(
 
   const uid = `${safeKind}_${word.id}_${seq}_${Math.random().toString(36).slice(2, 6)}`;
 
+  if (safeKind === "word_intro") {
+    return {
+      uid,
+      kind: "word_intro",
+      source,
+      word,
+      correctOption: word.translation,
+    };
+  }
+
   if (safeKind === "word_cloze") {
     const allowSecond =
       typeof forceSecondBlank === "boolean" ? forceSecondBlank : lvl >= 3;
@@ -549,6 +560,9 @@ export function adaptFlowItem(
   const seq = Math.floor(Math.random() * 10000);
 
   if (item.word) {
+    // Never mutate an intro micro-card
+    if (item.kind === "word_intro") return null;
+
     const lvl = ctx.getMemoryLevel(item.word.id);
 
     if (direction === "up") {
@@ -905,49 +919,9 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     focusWords.length === 0 ? Math.min(6, supportedExercises.length) : maxLessonExercises;
   const pickedExercises = [...uncompletedEx, ...completedEx].slice(0, targetExCount);
 
-  // 4. Construct Wave 1 & Wave 2 strictly following Read -> Listen -> Recall -> Write
-  const wave1: FlowItem[] = [];
-  const wave2: FlowItem[] = [];
-
-  focusWords.forEach((word, idx) => {
-    const lvl = getMemoryLevel(word.id);
-    if (lvl === 0) {
-      // Stage 1 (Read) -> delayed Stage 2 (Listen or Pick word from 4 — NEVER blind writing!)
-      wave1.push(makeWordItem(word, "word_recognize", "new", allVocabulary, getMemoryLevel, ++seq));
-      const secondKind: Exclude<FlowItemKind, "lesson_exercise"> =
-        idx % 2 === 0 ? "word_listen" : "word_recall";
-      wave2.push(makeWordItem(word, secondKind, "reinforce", allVocabulary, getMemoryLevel, ++seq));
-    } else if (lvl === 1) {
-      // Stage 2 (Listen -> Active Recall — still before writing!)
-      wave1.push(makeWordItem(word, "word_listen", "reinforce", allVocabulary, getMemoryLevel, ++seq));
-      wave2.push(makeWordItem(word, "word_recall", "reinforce", allVocabulary, getMemoryLevel, ++seq));
-    } else if (lvl === 2) {
-      // Stage 3/4 entry: first gentle 1-blank contextual cloze or listening
-      wave1.push(
-        makeWordItem(
-          word,
-          idx % 2 === 0 ? "word_cloze" : "word_listen",
-          "review",
-          allVocabulary,
-          getMemoryLevel,
-          ++seq,
-          false,
-        ),
-      );
-    } else {
-      // Medium / long-term (lvl >= 3): 1-2 blank cloze (2nd blank only if also lvl >= 2) or listening
-      wave1.push(
-        makeWordItem(
-          word,
-          idx % 3 === 2 ? "word_listen" : "word_cloze",
-          "review",
-          allVocabulary,
-          getMemoryLevel,
-          ++seq,
-        ),
-      );
-    }
-  });
+  // 4. Build interleaved flow honoring Meet (intro) -> Read -> Listen -> Build -> Write
+  const newFocusWords = focusWords.filter((w) => getMemoryLevel(w.id) === 0);
+  const existingFocusWords = focusWords.filter((w) => getMemoryLevel(w.id) > 0);
 
   const reviewItems: FlowItem[] = reviewCandidates.map((word, idx) => {
     const lvl = getMemoryLevel(word.id);
@@ -998,25 +972,98 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     );
   });
 
-  // 5. Interleave wave1 + reviewItems + earlyExercises, then wave2 + lateExercises
-  const firstExSplit = Math.ceil(exerciseItems.length / 2);
-  const earlyExercises = exerciseItems.slice(0, firstExSplit);
-  const lateExercises = exerciseItems.slice(firstExSplit);
+  // Build paired intro -> 2-3 step delayed recognition chunks for brand-new words
+  const interleavePool: FlowItem[] = [];
+  const maxMix = Math.max(reviewItems.length, exerciseItems.length);
+  for (let i = 0; i < maxMix; i++) {
+    if (reviewItems[i]) interleavePool.push(reviewItems[i]);
+    if (exerciseItems[i]) interleavePool.push(exerciseItems[i]);
+  }
+  let poolCursor = 0;
+  const pullInterleave = (): FlowItem | undefined => interleavePool[poolCursor++];
 
-  const firstHalf: FlowItem[] = [];
-  const maxLen1 = Math.max(wave1.length, reviewItems.length, earlyExercises.length);
-  for (let i = 0; i < maxLen1; i++) {
-    if (wave1[i]) firstHalf.push(wave1[i]);
-    if (reviewItems[i]) firstHalf.push(reviewItems[i]);
-    if (earlyExercises[i]) firstHalf.push(earlyExercises[i]);
+  const timeline: FlowItem[] = [];
+  const lateReinforce: FlowItem[] = [];
+
+  // 4a. Brand-new words: introduce in gentle pairs (intro A, intro B -> check A, mix, check B)
+  // so the learner NEVER faces a blind quiz and recalls each new word after just 2-3 steps
+  for (let i = 0; i < newFocusWords.length; i += 2) {
+    const pair = newFocusWords.slice(i, i + 2);
+    for (const w of pair) {
+      timeline.push(makeWordItem(w, "word_intro", "new", allVocabulary, getMemoryLevel, ++seq));
+    }
+    pair.forEach((w, pIdx) => {
+      timeline.push(
+        makeWordItem(w, "word_recognize", "reinforce", allVocabulary, getMemoryLevel, ++seq),
+      );
+      if (pIdx === 0) {
+        const filler = pullInterleave();
+        if (filler) timeline.push(filler);
+      }
+    });
+    // Add one expanding-retrieval listening/recall check later in the session for the first word of the pair
+    const anchor = pair[0];
+    if (anchor) {
+      lateReinforce.push(
+        makeWordItem(
+          anchor,
+          i === 0 ? "word_listen" : "word_recall",
+          "reinforce",
+          allVocabulary,
+          getMemoryLevel,
+          ++seq,
+        ),
+      );
+    }
   }
 
-  const secondHalf: FlowItem[] = [];
-  const maxLen2 = Math.max(wave2.length, lateExercises.length);
-  for (let i = 0; i < maxLen2; i++) {
-    if (wave2[i]) secondHalf.push(wave2[i]);
-    if (lateExercises[i]) secondHalf.push(lateExercises[i]);
+  // 4b. Already-seen focus words: follow Read -> Listen -> Recall -> Write
+  existingFocusWords.forEach((word, idx) => {
+    const lvl = getMemoryLevel(word.id);
+    if (lvl === 1) {
+      timeline.push(makeWordItem(word, "word_listen", "reinforce", allVocabulary, getMemoryLevel, ++seq));
+      const filler = pullInterleave();
+      if (filler) timeline.push(filler);
+      lateReinforce.push(
+        makeWordItem(word, "word_recall", "reinforce", allVocabulary, getMemoryLevel, ++seq),
+      );
+    } else if (lvl === 2) {
+      timeline.push(
+        makeWordItem(
+          word,
+          idx % 2 === 0 ? "word_cloze" : "word_listen",
+          "review",
+          allVocabulary,
+          getMemoryLevel,
+          ++seq,
+          false,
+        ),
+      );
+      const filler = pullInterleave();
+      if (filler) timeline.push(filler);
+    } else {
+      timeline.push(
+        makeWordItem(
+          word,
+          idx % 3 === 2 ? "word_listen" : "word_cloze",
+          "review",
+          allVocabulary,
+          getMemoryLevel,
+          ++seq,
+        ),
+      );
+      const filler = pullInterleave();
+      if (filler) timeline.push(filler);
+    }
+  });
+
+  // 4c. Append remaining reviews/exercises interleaved with late reinforcement
+  const remainingPool = interleavePool.slice(poolCursor);
+  const maxTail = Math.max(lateReinforce.length, remainingPool.length);
+  for (let i = 0; i < maxTail; i++) {
+    if (remainingPool[i]) timeline.push(remainingPool[i]);
+    if (lateReinforce[i]) timeline.push(lateReinforce[i]);
   }
 
-  return [...firstHalf, ...secondHalf];
+  return timeline;
 }

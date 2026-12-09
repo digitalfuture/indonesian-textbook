@@ -150,6 +150,11 @@ const touchedWordsList = computed(() => {
     .filter((w): w is DictionaryWord => Boolean(w));
 });
 
+const isIntroItem = computed(() => {
+  const item = currentItem.value;
+  return Boolean(item && item.kind === "word_intro" && item.word);
+});
+
 const isClozeItem = computed(() => {
   const item = currentItem.value;
   return Boolean(item && item.kind === "word_cloze" && item.cloze);
@@ -275,9 +280,12 @@ function onStepShown() {
   const item = currentItem.value;
   if (!item) return;
   if (isSoundEnabled.value) {
-    if (item.kind === "word_listen" && item.word) {
-      speak(item.word.word);
-    } else if (item.kind === "word_recognize" && item.word) {
+    if (
+      (item.kind === "word_intro" ||
+        item.kind === "word_listen" ||
+        item.kind === "word_recognize") &&
+      item.word
+    ) {
       speak(item.word.word);
     }
   }
@@ -511,6 +519,30 @@ function skipAsDontKnow() {
   finishAnswer(false, false);
 }
 
+function continueFromIntro() {
+  const item = currentItem.value;
+  if (!item || item.kind !== "word_intro") return;
+  if (item.word) {
+    recordTouchedWord(item.word.id);
+  }
+  answered.value = false;
+  isCorrect.value = false;
+  isTypoAccepted.value = false;
+  selectedOption.value = "";
+  typedAnswer.value = "";
+  showHint.value = false;
+
+  if (currentIndex.value < queue.value.length - 1) {
+    currentIndex.value += 1;
+    prepareStepInputs();
+    nextTick(onStepShown);
+  } else {
+    sessionDone.value = true;
+    progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
+    emit("session-finished");
+  }
+}
+
 function nextStep() {
   if (!answered.value) return;
   answered.value = false;
@@ -533,6 +565,11 @@ function nextStep() {
 
 function onKeyDown(e: KeyboardEvent) {
   if (sessionDone.value || !currentItem.value) return;
+  if (isIntroItem.value && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    continueFromIntro();
+    return;
+  }
   if (e.key === "Enter") {
     if (answered.value) {
       e.preventDefault();
@@ -585,6 +622,7 @@ function onKeyDown(e: KeyboardEvent) {
 
   if (
     !answered.value &&
+    !isIntroItem.value &&
     !isTextInputItem.value &&
     !isClozeItem.value &&
     !isBuildItem.value &&
@@ -701,8 +739,53 @@ defineExpose({
 
       <!-- Prompt Area -->
       <div class="flow-prompt-area">
+        <!-- 0. Word Intro (2-second meet card for brand-new word, no blind quiz) -->
+        <template v-if="currentItem.kind === 'word_intro' && currentItem.word">
+          <p class="flow-instruction">{{ $t('flow.prompt.intro') }}</p>
+          <div class="flow-target-word-row">
+            <h2 class="flow-big-word">{{ currentItem.word.word }}</h2>
+            <button
+              class="audio-circle-btn"
+              type="button"
+              @click="speak(currentItem.word.word)"
+              :title="$t('listening.playNormal')"
+            >
+              🔊
+            </button>
+            <button
+              class="audio-circle-btn slow"
+              type="button"
+              @click="speakSlow(currentItem.word.word)"
+              :title="$t('sound.slow')"
+            >
+              🐢
+            </button>
+          </div>
+          <div v-if="currentItem.word.pronunciation" class="flow-phonetic">
+            {{ currentItem.word.pronunciation }}
+          </div>
+
+          <div class="intro-translation-card">
+            {{ currentItem.word.translation }}
+          </div>
+
+          <div v-if="currentItem.word.examples?.[0]" class="intro-example-box">
+            <div class="intro-ex-top">
+              <span class="intro-ex-sentence">{{ currentItem.word.examples[0].sentence }}</span>
+              <button
+                class="audio-btn-inline"
+                type="button"
+                @click="speak(currentItem.word.examples[0].sentence)"
+              >
+                🔊
+              </button>
+            </div>
+            <div class="intro-ex-translation">{{ currentItem.word.examples[0].translation }}</div>
+          </div>
+        </template>
+
         <!-- 1. Word Recognize (target -> native) -->
-        <template v-if="currentItem.kind === 'word_recognize' && currentItem.word">
+        <template v-else-if="currentItem.kind === 'word_recognize' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.recognize') }}</p>
           <div class="flow-target-word-row">
             <h2 class="flow-big-word">
@@ -889,8 +972,20 @@ defineExpose({
         </div>
       </div>
 
+      <!-- Intro Action (single clean Next button) -->
+      <div v-if="isIntroItem" class="intro-actions">
+        <button
+          class="btn btn-primary btn-lg intro-continue-btn"
+          type="button"
+          @click="continueFromIntro"
+        >
+          <span>{{ $t('flow.next') }}</span>
+          <i class="pi pi-arrow-right"></i>
+        </button>
+      </div>
+
       <!-- Phrase Builder (Word Bank — Golden Center between Choice & Typing) -->
-      <div v-if="isBuildItem && currentItem.buildTokens" class="build-area">
+      <div v-else-if="isBuildItem && currentItem.buildTokens" class="build-area">
         <div
           class="build-dropzone"
           :class="{
@@ -1003,7 +1098,7 @@ defineExpose({
 
       <!-- Answer Options (Multiple Choice) -->
       <div
-        v-else-if="!isTextInputItem && !isClozeItem && !isBuildItem"
+        v-else-if="!isTextInputItem && !isClozeItem && !isBuildItem && !isIntroItem"
         class="flow-options-grid"
       >
         <button
@@ -1462,6 +1557,63 @@ defineExpose({
   color: var(--text-h);
   margin: 0;
   line-height: 1.2;
+}
+
+.intro-translation-card {
+  margin: 1rem auto 0;
+  display: inline-block;
+  padding: 0.65rem 1.3rem;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  border: 1.5px solid rgba(99, 102, 241, 0.35);
+  color: var(--text-h);
+  font-size: 1.18rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.intro-example-box {
+  margin: 0.9rem auto 0;
+  max-width: 480px;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.intro-ex-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.intro-ex-sentence {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.intro-ex-translation {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.intro-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.intro-continue-btn {
+  min-width: 200px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
 }
 
 .flow-exercise-question {

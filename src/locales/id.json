@@ -477,6 +477,7 @@
   "flow.source.review": "Ulasan memori",
   "flow.source.lesson_phrase": "Frasa pelajaran",
   "flow.source.retry": "Coba lagi",
+  "flow.prompt.intro": "Kenali kata baru:",
   "flow.prompt.recognize": "Pilih terjemahan yang tepat:",
   "flow.prompt.recall": "Bagaimana mengatakannya?",
   "flow.prompt.listen": "Dengarkan dan pilih artinya:",

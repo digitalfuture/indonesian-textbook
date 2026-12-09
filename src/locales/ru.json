@@ -477,6 +477,7 @@
   "flow.source.review": "Автоповтор из памяти",
   "flow.source.lesson_phrase": "Фраза урока",
   "flow.source.retry": "Попробуем ещё раз",
+  "flow.prompt.intro": "Познакомимся со словом:",
   "flow.prompt.recognize": "Выберите правильный перевод:",
   "flow.prompt.recall": "Как это сказать?",
   "flow.prompt.listen": "Прослушайте и выберите перевод:",
