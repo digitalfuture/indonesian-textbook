@@ -7,6 +7,7 @@ import AppHeader from "./components/Layout/AppHeader.vue";
 import AppSidebar from "./components/Layout/AppSidebar.vue";
 import AppBottomNav from "./components/Layout/AppBottomNav.vue";
 import AppFooter from "./components/Layout/AppFooter.vue";
+import ScrollToTopButton from "./components/Layout/ScrollToTopButton.vue";
 
 const progressStore = useProgressStore();
 const authStore = useAuthStore();
@@ -49,6 +50,7 @@ function toggleDrawer() {
     </main>
 
     <AppFooter />
+    <ScrollToTopButton />
     <AppBottomNav />
   </div>
 </template>
