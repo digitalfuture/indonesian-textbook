@@ -6,7 +6,15 @@ import { useVocabulary } from "../../composables/useVocabulary";
 import { useSpeech } from "../../composables/useSpeech";
 import { useSound } from "../../composables/useSound";
 import { evaluateTextAnswer } from "../../utils/textMatch";
-import { buildFlowSession, type FlowItem } from "../../utils/flowEngine";
+import {
+  buildFlowSession,
+  adaptFlowItem,
+  createRetryItem,
+  extractPrimaryStage2,
+  type FlowItem,
+  type FlowZone,
+  type FlowAdaptContext,
+} from "../../utils/flowEngine";
 import type { DictionaryWord, Exercise } from "../../utils/types";
 
 const props = defineProps<{
@@ -37,11 +45,15 @@ const selectedOption = ref("");
 const typedAnswer = ref("");
 const clozeAnswers = ref<string[]>([]);
 const clozeResults = ref<Array<{ isCorrect: boolean; isTypoAccepted: boolean }>>([]);
+const builtTokenIndices = ref<number[]>([]);
 const showHint = ref(false);
 const sessionDone = ref(false);
 
 const correctCount = ref(0);
 const totalAttempts = ref(0);
+const recentOutcomes = ref<boolean[]>([]);
+const cleanStreak = ref(0);
+const flowZone = ref<FlowZone>("balanced");
 const touchedWordIds = ref<number[]>([]);
 const justMasteredIds = ref<number[]>([]);
 const retryCounts = new Map<string, number>();
@@ -98,20 +110,51 @@ const allClozeFilled = computed(() => {
   );
 });
 
+const isBuildItem = computed(() => {
+  const item = currentItem.value;
+  return Boolean(
+    item &&
+      item.kind === "lesson_exercise" &&
+      item.exerciseMode === "build" &&
+      item.buildTokens &&
+      item.buildTokens.length > 0,
+  );
+});
+
+const builtSentenceText = computed(() => {
+  const tokens = currentItem.value?.buildTokens || [];
+  return builtTokenIndices.value
+    .map((idx) => tokens[idx] || "")
+    .filter(Boolean)
+    .join(" ");
+});
+
 const isTextInputItem = computed(() => {
   const item = currentItem.value;
   if (!item) return false;
   if (item.kind === "word_type") return true;
   if (item.kind === "lesson_exercise" && item.exercise) {
-    return item.exercise.type !== "multipleChoice";
+    return item.exerciseMode === "type";
   }
   return false;
+});
+
+const currentExerciseQuestion = computed(() => {
+  const item = currentItem.value;
+  if (!item || item.kind !== "lesson_exercise" || !item.exercise) return "";
+  if (item.exerciseMode === "build" || item.exerciseMode === "type") {
+    return item.exercise.stage2Question || item.exercise.question;
+  }
+  return item.exercise.question;
 });
 
 const expectedAnswerText = computed(() => {
   const item = currentItem.value;
   if (!item) return "";
   if (item.kind === "lesson_exercise" && item.exercise) {
+    if (item.exerciseMode === "build" || item.exerciseMode === "type") {
+      return item.buildTargetSentence || extractPrimaryStage2(item.exercise);
+    }
     const ans = item.exercise.correctAnswer;
     return Array.isArray(ans) ? ans[0] : ans;
   }
@@ -130,6 +173,7 @@ const hintText = computed(() => {
 function prepareStepInputs() {
   const item = currentItem.value;
   clozeInputRefs.value = [];
+  builtTokenIndices.value = [];
   if (item?.kind === "word_cloze" && item.cloze) {
     clozeAnswers.value = Array.from({ length: item.cloze.blankCount }, () => "");
     clozeResults.value = [];
@@ -163,6 +207,9 @@ function startNewSession() {
   sessionDone.value = items.length === 0;
   correctCount.value = 0;
   totalAttempts.value = 0;
+  recentOutcomes.value = [];
+  cleanStreak.value = 0;
+  flowZone.value = "balanced";
   touchedWordIds.value = [];
   justMasteredIds.value = [];
 
@@ -201,6 +248,32 @@ function recordTouchedWord(wordId: number) {
   }
 }
 
+function getAdaptContext(): FlowAdaptContext {
+  return {
+    allVocabulary: vocabulary.value,
+    lessonWordIds: props.lessonWordIds,
+    getMemoryLevel: (id) => progressStore.getWordMemoryLevel(id),
+  };
+}
+
+function nudgeUpcomingQueue(direction: "up" | "down", maxEdits = 1) {
+  const ctx = getAdaptContext();
+  let edited = 0;
+  const maxScan = Math.min(queue.value.length - 1, currentIndex.value + 4);
+  for (let i = currentIndex.value + 1; i <= maxScan; i++) {
+    const candidate = queue.value[i];
+    if (!candidate || candidate.source === "retry" || candidate.adapted === direction) {
+      continue;
+    }
+    const adapted = adaptFlowItem(candidate, direction, ctx);
+    if (adapted) {
+      queue.value[i] = adapted;
+      edited += 1;
+      if (edited >= maxEdits) break;
+    }
+  }
+}
+
 function finishAnswer(
   correct: boolean,
   typoAccepted = false,
@@ -214,6 +287,17 @@ function finishAnswer(
   isTypoAccepted.value = typoAccepted;
   totalAttempts.value += 1;
   if (correct) correctCount.value += 1;
+
+  // Live Flow Channel regulation (target ~80-85% sweet spot between boredom & frustration)
+  recentOutcomes.value.push(correct);
+  if (recentOutcomes.value.length > 4) {
+    recentOutcomes.value.shift();
+  }
+  if (correct && !showHint.value) {
+    cleanStreak.value += 1;
+  } else {
+    cleanStreak.value = 0;
+  }
 
   // Update 3-phase memory / exercise progress
   if (perWordResults && perWordResults.length > 0) {
@@ -243,21 +327,45 @@ function finishAnswer(
     } else {
       progressStore.recordExerciseMistake(item.exercise.id);
     }
+    if (
+      isSoundEnabled.value &&
+      (item.exerciseMode === "build" || item.exerciseMode === "type") &&
+      expectedAnswerText.value
+    ) {
+      speak(expectedAnswerText.value);
+    }
   }
 
-  // Karpicke drop-with-reinsertion: on mistake, gently bring back 2-3 steps later inside this same flow
+  // Adjust upcoming difficulty live so the learner stays in the Flow Channel
+  const recentMisses = recentOutcomes.value.filter((ok) => !ok).length;
+  if (correct) {
+    if (flowZone.value === "support" && cleanStreak.value >= 2) {
+      flowZone.value = "balanced";
+    } else if (cleanStreak.value >= 3 && recentMisses === 0) {
+      flowZone.value = "challenge";
+      if (cleanStreak.value === 3 || cleanStreak.value % 2 === 1) {
+        nudgeUpcomingQueue("up", 1);
+      }
+    }
+  } else {
+    if (recentMisses >= 2) {
+      flowZone.value = "support";
+      nudgeUpcomingQueue("down", 2);
+    } else if (flowZone.value === "challenge") {
+      flowZone.value = "balanced";
+    }
+  }
+
+  // Smart scaffolded retry (Karpicke reinsertion): soften by 1 notch if user hit a wall
   if (!correct) {
     const baseKey = item.word ? `w_${item.word.id}` : `e_${item.exercise?.id}`;
     const prevRetries = retryCounts.get(baseKey) || 0;
     if (prevRetries < 2) {
       retryCounts.set(baseKey, prevRetries + 1);
-      const clone: FlowItem = {
-        ...item,
-        uid: `${item.uid}_retry_${prevRetries + 1}`,
-        source: "retry",
-      };
+      const missedWordId = perWordResults?.find((r) => !r.correct)?.wordId;
+      const retryItem = createRetryItem(item, getAdaptContext(), prevRetries + 1, missedWordId);
       const insertAt = Math.min(queue.value.length, currentIndex.value + 3);
-      queue.value.splice(insertAt, 0, clone);
+      queue.value.splice(insertAt, 0, retryItem);
     }
   }
 }
@@ -270,12 +378,30 @@ function chooseOption(option: string) {
   finishAnswer(ok, false);
 }
 
+function addBuildToken(tokenIdx: number) {
+  if (answered.value || builtTokenIndices.value.includes(tokenIdx)) return;
+  builtTokenIndices.value.push(tokenIdx);
+}
+
+function removeBuildToken(pos: number) {
+  if (answered.value) return;
+  builtTokenIndices.value.splice(pos, 1);
+}
+
+function submitBuild() {
+  const item = currentItem.value;
+  if (answered.value || !item?.exercise || builtTokenIndices.value.length === 0) return;
+  const rawExpected = item.exercise.stage2Answer || expectedAnswerText.value;
+  const evalRes = evaluateTextAnswer(builtSentenceText.value, rawExpected);
+  finishAnswer(evalRes.isCorrect, evalRes.isTypoAccepted);
+}
+
 function submitText() {
   if (answered.value || !currentItem.value || !typedAnswer.value.trim()) return;
   const item = currentItem.value;
   const rawExpected =
     item.kind === "lesson_exercise" && item.exercise
-      ? item.exercise.correctAnswer
+      ? item.exercise.stage2Answer || item.exercise.correctAnswer
       : expectedAnswerText.value;
   const expectedStr = Array.isArray(rawExpected)
     ? rawExpected.join(" | ")
@@ -372,16 +498,42 @@ function onKeyDown(e: KeyboardEvent) {
         const firstEmpty = clozeAnswers.value.findIndex((a) => !a.trim());
         if (firstEmpty >= 0) clozeInputRefs.value[firstEmpty]?.focus();
       }
+    } else if (isBuildItem.value && builtTokenIndices.value.length > 0) {
+      e.preventDefault();
+      submitBuild();
     } else if (isTextInputItem.value && typedAnswer.value.trim()) {
       e.preventDefault();
       submitText();
     }
     return;
   }
+
+  if (
+    e.key === "Backspace" &&
+    !answered.value &&
+    isBuildItem.value &&
+    builtTokenIndices.value.length > 0
+  ) {
+    e.preventDefault();
+    removeBuildToken(builtTokenIndices.value.length - 1);
+    return;
+  }
+
+  if (!answered.value && isBuildItem.value && /^[1-9]$/.test(e.key)) {
+    const idx = Number(e.key) - 1;
+    const tokens = currentItem.value.buildTokens || [];
+    if (idx < tokens.length && !builtTokenIndices.value.includes(idx)) {
+      e.preventDefault();
+      addBuildToken(idx);
+    }
+    return;
+  }
+
   if (
     !answered.value &&
     !isTextInputItem.value &&
     !isClozeItem.value &&
+    !isBuildItem.value &&
     ["1", "2", "3", "4"].includes(e.key)
   ) {
     const opts =
@@ -440,11 +592,20 @@ defineExpose({
         </button>
       </div>
 
-      <!-- Source / Memory Phase Badge -->
+      <!-- Source / Live Flow Pace / Memory Phase Badge -->
       <div class="flow-badge-row">
-        <span class="flow-source-pill" :class="currentItem.source">
-          {{ $t('flow.source.' + currentItem.source) }}
-        </span>
+        <div class="flow-badge-left">
+          <span class="flow-source-pill" :class="currentItem.source">
+            {{ $t('flow.source.' + currentItem.source) }}
+          </span>
+          <span
+            v-if="flowZone !== 'balanced'"
+            class="flow-zone-pill"
+            :class="flowZone"
+          >
+            {{ $t('flow.zone.' + flowZone) }}
+          </span>
+        </div>
         <span v-if="currentItem.word" class="flow-memory-dots" :title="$t(stageLabelKey(currentItem.word.id))">
           <span
             v-for="n in 5"
@@ -580,13 +741,91 @@ defineExpose({
 
         <!-- 6. Lesson Phrase / Grammar Exercise -->
         <template v-else-if="currentItem.kind === 'lesson_exercise' && currentItem.exercise">
-          <p class="flow-instruction">{{ $t('flow.prompt.exercise') }}</p>
-          <h3 class="flow-exercise-question">{{ currentItem.exercise.question }}</h3>
+          <p class="flow-instruction">
+            {{
+              isBuildItem
+                ? $t('flow.prompt.build')
+                : $t('flow.prompt.exercise')
+            }}
+          </p>
+          <h3 class="flow-exercise-question">{{ currentExerciseQuestion }}</h3>
         </template>
       </div>
 
+      <!-- Phrase Builder (Word Bank — Golden Center between Choice & Typing) -->
+      <div v-if="isBuildItem && currentItem.buildTokens" class="build-area">
+        <div
+          class="build-dropzone"
+          :class="{
+            correct: answered && isCorrect,
+            wrong: answered && !isCorrect,
+          }"
+        >
+          <span v-if="builtTokenIndices.length === 0" class="build-placeholder">
+            {{ $t('flow.buildPlaceholder') }}
+          </span>
+          <button
+            v-for="(tokIdx, pos) in builtTokenIndices"
+            :key="`${tokIdx}_${pos}`"
+            class="build-chip selected"
+            :disabled="answered"
+            type="button"
+            @click="removeBuildToken(pos)"
+          >
+            {{ currentItem.buildTokens[tokIdx] }}
+          </button>
+        </div>
+
+        <div class="build-bank">
+          <button
+            v-for="(tok, tIdx) in currentItem.buildTokens"
+            :key="`${tok}_${tIdx}`"
+            class="build-chip bank"
+            :class="{ used: builtTokenIndices.includes(tIdx) }"
+            :disabled="answered || builtTokenIndices.includes(tIdx)"
+            type="button"
+            @click="addBuildToken(tIdx)"
+          >
+            <span class="chip-idx">{{ tIdx + 1 }}</span>
+            <span>{{ tok }}</span>
+          </button>
+        </div>
+
+        <div v-if="!answered" class="cloze-actions">
+          <button
+            class="btn btn-primary cloze-check-btn"
+            type="button"
+            :disabled="builtTokenIndices.length === 0"
+            @click="submitBuild"
+          >
+            {{ $t('exercise.check') }}
+          </button>
+
+          <div class="flow-input-helpers">
+            <button
+              v-if="!showHint"
+              class="link-helper-btn"
+              type="button"
+              @click="showHint = true"
+            >
+              <i class="pi pi-question-circle"></i>
+              <span>{{ $t('flow.showHint') }}</span>
+            </button>
+            <span v-else class="hint-chip">{{ hintText }}</span>
+
+            <button
+              class="link-helper-btn muted"
+              type="button"
+              @click="skipAsDontKnow"
+            >
+              {{ $t('flow.dontKnow') }}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Cloze Action Bar -->
-      <div v-if="isClozeItem && !answered" class="cloze-actions">
+      <div v-else-if="isClozeItem && !answered" class="cloze-actions">
         <button
           class="btn btn-primary cloze-check-btn"
           type="button"
@@ -627,7 +866,7 @@ defineExpose({
 
       <!-- Answer Options (Multiple Choice) -->
       <div
-        v-else-if="!isTextInputItem && !isClozeItem"
+        v-else-if="!isTextInputItem && !isClozeItem && !isBuildItem"
         class="flow-options-grid"
       >
         <button
@@ -728,6 +967,14 @@ defineExpose({
               class="audio-btn-inline"
               type="button"
               @click="speak(currentItem.word.word)"
+            >
+              🔊
+            </button>
+            <button
+              v-else-if="currentItem.exerciseMode === 'build' || currentItem.exerciseMode === 'type'"
+              class="audio-btn-inline"
+              type="button"
+              @click="speak(expectedAnswerText)"
             >
               🔊
             </button>
@@ -933,6 +1180,31 @@ defineExpose({
   gap: 0.5rem;
 }
 
+.flow-badge-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.flow-zone-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  letter-spacing: 0.01em;
+}
+
+.flow-zone-pill.challenge {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.flow-zone-pill.support {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284c7;
+}
+
 .flow-source-pill {
   font-size: 0.75rem;
   font-weight: 700;
@@ -1102,6 +1374,90 @@ defineExpose({
 .cloze-check-btn {
   align-self: center;
   min-width: 180px;
+}
+
+.build-area {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.build-dropzone {
+  min-height: 58px;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.build-dropzone.correct {
+  border-style: solid;
+  border-color: var(--option-correct-border);
+  background: var(--option-correct-bg);
+}
+
+.build-dropzone.wrong {
+  border-style: solid;
+  border-color: var(--option-wrong-border);
+  background: var(--option-wrong-bg);
+}
+
+.build-placeholder {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.build-bank {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.build-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-h);
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+}
+
+.build-chip.bank:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  transform: translateY(-1px);
+}
+
+.build-chip.selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.build-chip.used {
+  opacity: 0.28;
+  cursor: default;
+  border-style: dashed;
+}
+
+.chip-idx {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  opacity: 0.8;
 }
 
 .flow-phonetic {

@@ -1,12 +1,16 @@
 import type { DictionaryWord, Exercise } from "./types";
 
 export type FlowItemKind =
-  | "word_recognize" // target -> native (4 options, gentle introduction)
-  | "word_recall" // native -> target (4 options, active retrieval)
-  | "word_listen" // audio -> native (4 options, listening retrieval)
-  | "word_cloze" // fill 1 (or 2 known/active) target word(s) directly inside a real sentence
-  | "word_type" // fallback: native -> type isolated target word
-  | "lesson_exercise"; // contextual grammar/phrase exercise from lesson
+  | "word_recognize" // Tier 1: target -> native (4 options + audio, gentle introduction)
+  | "word_recall" // Tier 2: native -> target (4 options, active retrieval)
+  | "word_listen" // Tier 2: audio -> native (4 options, listening retrieval)
+  | "word_cloze" // Tier 3-4: fill 1 (or 2 known/active) target word(s) directly inside a real sentence
+  | "word_type" // Tier 3 fallback: native -> type isolated target word
+  | "lesson_exercise"; // Tier 1 (choice) / Tier 3 (phrase build) / Tier 5 (type)
+
+export type LessonExerciseMode = "choice" | "build" | "type";
+
+export type FlowZone = "support" | "balanced" | "challenge";
 
 export type FlowSourceTag =
   | "new" // first encounter in short-term memory
@@ -40,6 +44,16 @@ export interface FlowItem {
   correctOption?: string;
   cloze?: ClozePayload;
   exercise?: Exercise;
+  exerciseMode?: LessonExerciseMode;
+  buildTokens?: string[];
+  buildTargetSentence?: string;
+  adapted?: "up" | "down";
+}
+
+export interface FlowAdaptContext {
+  allVocabulary: DictionaryWord[];
+  lessonWordIds: number[];
+  getMemoryLevel: (wordId: number) => number;
 }
 
 export interface BuildFlowSessionOptions {
@@ -70,6 +84,51 @@ function escapeRegExp(s: string): string {
 
 function cleanBaseWord(raw: string): string {
   return raw.split(/[/,(]/)[0].trim();
+}
+
+export function extractPrimaryStage2(ex: Exercise): string {
+  const raw =
+    ex.stage2Answer ||
+    (Array.isArray(ex.correctAnswer) ? ex.correctAnswer[0] : ex.correctAnswer) ||
+    "";
+  return raw.split("|")[0].trim();
+}
+
+export function tokenizeSentence(sentence: string): string[] {
+  return sentence
+    .trim()
+    .split(/\s+/)
+    .map((tok) => tok.replace(/^[.,!?;:«»"()]+|[.,!?;:«»"()]+$/g, ""))
+    .filter((tok) => tok.length > 0);
+}
+
+function makeBuildTokens(
+  sentence: string,
+  pool: DictionaryWord[],
+  lessonWordSet: Set<number>,
+): string[] | null {
+  const targetTokens = tokenizeSentence(sentence);
+  if (targetTokens.length < 2 || targetTokens.length > 8) return null;
+
+  const targetLower = new Set(targetTokens.map((t) => t.toLowerCase()));
+  const lessonCandidates = shuffle(pool.filter((w) => lessonWordSet.has(w.id)));
+  const otherCandidates = shuffle(pool.filter((w) => !lessonWordSet.has(w.id)));
+
+  const distractors: string[] = [];
+  const used = new Set(targetLower);
+  const desiredDistractors = targetTokens.length <= 3 ? 3 : 2;
+
+  for (const w of [...lessonCandidates, ...otherCandidates]) {
+    const base = cleanBaseWord(w.word);
+    if (!base || base.includes(" ") || base.length < 2 || base.length > 14) continue;
+    const norm = base.toLowerCase();
+    if (used.has(norm)) continue;
+    used.add(norm);
+    distractors.push(base);
+    if (distractors.length >= desiredDistractors) break;
+  }
+
+  return shuffle([...targetTokens, ...distractors]);
 }
 
 interface SpanMatch {
@@ -135,7 +194,7 @@ function findWordInSentence(sentence: string, word: DictionaryWord): SpanMatch |
  * Builds an inline cloze exercise from a word's example sentences.
  * Always blanks out the primary focus word, and optionally blanks a 2nd word
  * in the same sentence if that 2nd word is currently being studied or already learned
- * (and the primary word is already past first-time intro, level >= 2).
+ * (and allowSecondBlank is true).
  */
 function buildClozePayload(
   primaryWord: DictionaryWord,
@@ -176,7 +235,6 @@ function buildClozePayload(
     for (const other of shuffle(candidates)) {
       const match = findWordInSentence(chosen.ex.sentence, other);
       if (!match) continue;
-      // Ensure no overlap and not immediately glued to primary span
       const overlaps = spans.some(
         (s) => !(match.end + 1 <= s.start || match.start >= s.end + 1),
       );
@@ -269,11 +327,15 @@ function makeWordItem(
   lessonWordSet: Set<number>,
   getMemoryLevel: (wordId: number) => number,
   seq: number,
+  forceSecondBlank?: boolean,
 ): FlowItem {
   const uid = `${kind}_${word.id}_${seq}_${Math.random().toString(36).slice(2, 6)}`;
 
   if (kind === "word_cloze") {
-    const allowSecond = getMemoryLevel(word.id) >= 2;
+    const allowSecond =
+      typeof forceSecondBlank === "boolean"
+        ? forceSecondBlank
+        : getMemoryLevel(word.id) >= 2;
     const cloze = buildClozePayload(word, pool, lessonWordSet, getMemoryLevel, allowSecond);
     if (cloze) {
       return {
@@ -285,7 +347,6 @@ function makeWordItem(
         correctOption: cloze.fullSentence,
       };
     }
-    // Fallback if word has no multi-word example containing it
     return {
       uid: `word_type_${word.id}_${seq}`,
       kind: "word_type",
@@ -318,15 +379,306 @@ function makeWordItem(
   };
 }
 
+function makeLessonExerciseItem(
+  ex: Exercise,
+  preferredMode: LessonExerciseMode,
+  source: FlowSourceTag,
+  pool: DictionaryWord[],
+  lessonWordSet: Set<number>,
+  seq: number,
+): FlowItem {
+  const hasOptions = Boolean(ex.options && ex.options.length >= 2);
+  const stage2Sentence = extractPrimaryStage2(ex);
+  const hasStage2 = Boolean(ex.stage2Answer && ex.stage2Question);
+  const buildTokens = hasStage2 ? makeBuildTokens(stage2Sentence, pool, lessonWordSet) : null;
+
+  let mode: LessonExerciseMode = preferredMode;
+  if (mode === "choice" && !hasOptions) {
+    mode = buildTokens ? "build" : "type";
+  } else if (mode === "build" && !buildTokens) {
+    mode = hasStage2 && tokenizeSentence(stage2Sentence).length <= 2 ? "type" : hasOptions ? "choice" : "type";
+  } else if (mode === "type" && !hasStage2 && hasOptions) {
+    mode = "choice";
+  }
+
+  return {
+    uid: `ex_${ex.id}_${mode}_${seq}_${Math.random().toString(36).slice(2, 5)}`,
+    kind: "lesson_exercise",
+    source,
+    exercise: ex,
+    exerciseMode: mode,
+    buildTokens: mode === "build" ? buildTokens || undefined : undefined,
+    buildTargetSentence: mode === "build" || mode === "type" ? stage2Sentence : undefined,
+  };
+}
+
 /**
- * Builds a scientifically paced 3-4 minute interleaved micro-session (~11-15 steps):
+ * Live Flow Channel Adapter (Csikszentmihalyi Flow / Wilson 85% Rule):
+ * Nudges an upcoming queue item 1 tier UP when the user is cruising (risk of boredom)
+ * or 1 tier DOWN when the user is struggling (risk of frustration).
+ * Returns null if the item should stay unchanged (e.g. brand-new first encounter).
+ */
+export function adaptFlowItem(
+  item: FlowItem,
+  direction: "up" | "down",
+  ctx: FlowAdaptContext,
+): FlowItem | null {
+  const lessonWordSet = new Set(ctx.lessonWordIds);
+  const seq = Math.floor(Math.random() * 10000);
+
+  if (item.word) {
+    const lvl = ctx.getMemoryLevel(item.word.id);
+
+    if (direction === "up") {
+      // Never blind-test a brand-new unseen word before its first introduction
+      if (item.source === "new" && lvl === 0) return null;
+
+      if (item.kind === "word_recognize") {
+        const nextKind = lvl >= 1 ? "word_listen" : "word_recall";
+        const upgraded = makeWordItem(
+          item.word,
+          nextKind,
+          item.source,
+          ctx.allVocabulary,
+          lessonWordSet,
+          ctx.getMemoryLevel,
+          seq,
+        );
+        return { ...upgraded, adapted: "up" };
+      }
+
+      if (item.kind === "word_recall" || item.kind === "word_listen") {
+        const upgraded = makeWordItem(
+          item.word,
+          "word_cloze",
+          item.source,
+          ctx.allVocabulary,
+          lessonWordSet,
+          ctx.getMemoryLevel,
+          seq,
+          lvl >= 1,
+        );
+        return { ...upgraded, adapted: "up" };
+      }
+
+      if (item.kind === "word_cloze" && item.cloze && item.cloze.blankCount === 1) {
+        const upgradedCloze = buildClozePayload(
+          item.word,
+          ctx.allVocabulary,
+          lessonWordSet,
+          ctx.getMemoryLevel,
+          true,
+        );
+        if (upgradedCloze && upgradedCloze.blankCount >= 2) {
+          return {
+            ...item,
+            uid: `${item.uid}_up`,
+            cloze: upgradedCloze,
+            correctOption: upgradedCloze.fullSentence,
+            adapted: "up",
+          };
+        }
+      }
+      return null;
+    }
+
+    // direction === "down" (gentle scaffolding to restore confidence)
+    if (item.kind === "word_cloze" && item.cloze && item.cloze.blankCount >= 2) {
+      const softerCloze = buildClozePayload(
+        item.word,
+        ctx.allVocabulary,
+        lessonWordSet,
+        ctx.getMemoryLevel,
+        false,
+      );
+      if (softerCloze) {
+        return {
+          ...item,
+          uid: `${item.uid}_down`,
+          cloze: softerCloze,
+          correctOption: softerCloze.fullSentence,
+          adapted: "down",
+        };
+      }
+    }
+
+    if (item.kind === "word_cloze" || item.kind === "word_type") {
+      const softer = makeWordItem(
+        item.word,
+        "word_recall",
+        item.source,
+        ctx.allVocabulary,
+        lessonWordSet,
+        ctx.getMemoryLevel,
+        seq,
+      );
+      return { ...softer, adapted: "down" };
+    }
+
+    if (item.kind === "word_listen") {
+      const softer = makeWordItem(
+        item.word,
+        "word_recognize",
+        item.source,
+        ctx.allVocabulary,
+        lessonWordSet,
+        ctx.getMemoryLevel,
+        seq,
+      );
+      return { ...softer, adapted: "down" };
+    }
+
+    return null;
+  }
+
+  if (item.kind === "lesson_exercise" && item.exercise) {
+    const mode = item.exerciseMode || "choice";
+    if (direction === "up") {
+      if (mode === "choice") {
+        const next = makeLessonExerciseItem(
+          item.exercise,
+          "build",
+          item.source,
+          ctx.allVocabulary,
+          lessonWordSet,
+          seq,
+        );
+        if (next.exerciseMode !== "choice") return { ...next, adapted: "up" };
+      } else if (mode === "build") {
+        // Only escalate to full typing for concise phrases (<= 4 words) to avoid tedious typing
+        const tokenLen = tokenizeSentence(extractPrimaryStage2(item.exercise)).length;
+        if (tokenLen <= 4 && item.exercise.stage2Answer) {
+          const next = makeLessonExerciseItem(
+            item.exercise,
+            "type",
+            item.source,
+            ctx.allVocabulary,
+            lessonWordSet,
+            seq,
+          );
+          if (next.exerciseMode === "type") return { ...next, adapted: "up" };
+        }
+      }
+      return null;
+    }
+
+    // direction === "down"
+    if (mode === "type") {
+      const next = makeLessonExerciseItem(
+        item.exercise,
+        "build",
+        item.source,
+        ctx.allVocabulary,
+        lessonWordSet,
+        seq,
+      );
+      if (next.exerciseMode !== "type") return { ...next, adapted: "down" };
+    }
+    if (mode === "build" && item.exercise.options && item.exercise.options.length >= 2) {
+      const next = makeLessonExerciseItem(
+        item.exercise,
+        "choice",
+        item.source,
+        ctx.allVocabulary,
+        lessonWordSet,
+        seq,
+      );
+      return { ...next, adapted: "down" };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Creates a scaffolded retry item 2-3 steps later after a mistake:
+ * - 2-blank cloze -> 1-blank cloze focused on the missed word
+ * - 1-blank cloze / word_type -> word_recall (4 options) on 1st retry to reinforce form without wall
+ * - lesson_exercise type/build -> steps down 1 tier so the learner regains momentum
+ */
+export function createRetryItem(
+  item: FlowItem,
+  ctx: FlowAdaptContext,
+  retryNum: number,
+  missedWordId?: number,
+): FlowItem {
+  const lessonWordSet = new Set(ctx.lessonWordIds);
+  const seq = 9000 + retryNum * 37;
+
+  if (item.kind === "word_cloze" && item.cloze) {
+    if (item.cloze.blankCount >= 2) {
+      const focusWord =
+        (missedWordId && ctx.allVocabulary.find((w) => w.id === missedWordId)) || item.word;
+      if (focusWord) {
+        const singleCloze = makeWordItem(
+          focusWord,
+          "word_cloze",
+          "retry",
+          ctx.allVocabulary,
+          lessonWordSet,
+          ctx.getMemoryLevel,
+          seq,
+          false,
+        );
+        return { ...singleCloze, adapted: "down" };
+      }
+    }
+    if (item.word) {
+      // Gentle recall scaffold so they see & lock in the spelling cleanly
+      const recall = makeWordItem(
+        item.word,
+        "word_recall",
+        "retry",
+        ctx.allVocabulary,
+        lessonWordSet,
+        ctx.getMemoryLevel,
+        seq,
+      );
+      return { ...recall, adapted: "down" };
+    }
+  }
+
+  if (item.kind === "word_type" && item.word) {
+    return {
+      ...makeWordItem(
+        item.word,
+        "word_recall",
+        "retry",
+        ctx.allVocabulary,
+        lessonWordSet,
+        ctx.getMemoryLevel,
+        seq,
+      ),
+      adapted: "down",
+    };
+  }
+
+  if (item.kind === "lesson_exercise" && item.exercise) {
+    const softened = adaptFlowItem(item, "down", ctx);
+    if (softened) {
+      return {
+        ...softened,
+        uid: `${item.uid}_retry_${retryNum}`,
+        source: "retry",
+      };
+    }
+  }
+
+  return {
+    ...item,
+    uid: `${item.uid}_retry_${retryNum}`,
+    source: "retry",
+  };
+}
+
+/**
+ * Builds a balanced 3-4 minute interleaved micro-session (~11-15 steps) right in the Flow Channel:
  * - Limits new vocabulary to 4 items per session (Baddeley working memory capacity)
  * - Pairs each new word with a gentle recognition step + an active recall/cloze/listening step
  *   4-5 steps later (Roediger & Karpicke expanding retrieval)
- * - Uses contextual sentence cloze (1 blank for new/short-term, up to 2 blanks with known words
- *   for medium/long-term) instead of tedious full-sentence typing
+ * - Uses contextual 1-or-2-blank sentence cloze + interactive Word-Bank phrase building
+ *   to hit the engaging sweet spot between "too easy" (only 4-option clicks) and "too hard" (blank typing)
  * - Automatically mixes in 2-3 due SRS review words from previous lessons (interleaving)
- * - Interleaves 3 lesson grammar/phrase exercises from exercises.ts
  */
 export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
   const {
@@ -418,12 +770,12 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
         makeWordItem(word, secondKind, "reinforce", allVocabulary, lessonWordSet, getMemoryLevel, ++seq),
       );
     } else if (lvl === 1) {
-      // Short-term: active recall first, then contextual cloze in a sentence
+      // Short-term: active recall first, then contextual 1-blank cloze in a sentence
       wave1.push(
         makeWordItem(word, "word_recall", "reinforce", allVocabulary, lessonWordSet, getMemoryLevel, ++seq),
       );
       wave2.push(
-        makeWordItem(word, "word_cloze", "reinforce", allVocabulary, lessonWordSet, getMemoryLevel, ++seq),
+        makeWordItem(word, "word_cloze", "reinforce", allVocabulary, lessonWordSet, getMemoryLevel, ++seq, false),
       );
     } else if (lvl === 2) {
       wave1.push(
@@ -468,12 +820,20 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     return makeWordItem(word, kind, "review", allVocabulary, lessonWordSet, getMemoryLevel, ++seq);
   });
 
-  const exerciseItems: FlowItem[] = pickedExercises.map((ex) => ({
-    uid: `ex_${ex.id}_${++seq}`,
-    kind: "lesson_exercise",
-    source: "lesson_phrase",
-    exercise: ex,
-  }));
+  // Balance lesson exercises between gentle choice (warm-up) and engaging phrase builder (sweet spot)
+  const exerciseItems: FlowItem[] = pickedExercises.map((ex, idx) => {
+    const alreadyDone = completedExerciseIds.includes(ex.id);
+    const preferredMode: LessonExerciseMode =
+      idx === 0 && !alreadyDone ? "choice" : "build";
+    return makeLessonExerciseItem(
+      ex,
+      preferredMode,
+      "lesson_phrase",
+      allVocabulary,
+      lessonWordSet,
+      ++seq,
+    );
+  });
 
   // 5. Interleave wave1 + reviewItems + earlyExercises, then wave2 + lateExercises
   const firstExSplit = Math.ceil(exerciseItems.length / 2);
