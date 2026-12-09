@@ -447,5 +447,20 @@
   "home.daily.srsAllClear": "Semua selesai untuk hari ini",
   "home.daily.mistakesSub": "Perbaiki {count} soal",
   "home.daily.matrixSub": "Otomatisasi pola kalimat",
-  "home.daily.listeningSub": "Frasa audio & dikte"
+  "home.daily.listeningSub": "Frasa audio & dikte",
+  "auth.signIn": "Masuk",
+  "auth.signInWithGoogle": "Masuk dengan Google",
+  "auth.signOut": "Keluar",
+  "auth.syncNow": "Sinkronkan",
+  "auth.status.synced": "Tersimpan di cloud",
+  "auth.status.syncing": "Menyinkronkan...",
+  "auth.status.error": "Gagal sinkronisasi",
+  "auth.status.idle": "Sinkronisasi cloud",
+  "auth.cloudTitle": "Sinkronisasi Cloud (Google)",
+  "auth.cloudDescGuest": "Masuk dengan Google untuk menyimpan progres di cloud dan lanjutkan belajar dari HP maupun komputer. Progres saat ini tetap aman.",
+  "auth.cloudDescSignedIn": "Progres belajar Anda otomatis tersimpan di cloud dan disinkronkan di semua perangkat.",
+  "auth.signedInToast": "Berhasil masuk dengan Google — progres disinkronkan",
+  "auth.signedOutToast": "Anda telah keluar (progres lokal tetap tersimpan)",
+  "auth.syncSuccessToast": "Progres berhasil disinkronkan ke cloud",
+  "auth.signInErrorToast": "Gagal masuk dengan Google. Silakan coba lagi."
 }

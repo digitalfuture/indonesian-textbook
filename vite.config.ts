@@ -60,6 +60,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
+            if (id.includes("firebase") || id.includes("@firebase")) {
+              return "firebase";
+            }
             if (
               id.includes("primevue") ||
               id.includes("primeicons") ||

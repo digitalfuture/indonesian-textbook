@@ -8,6 +8,7 @@ import { useLanguageStore } from "../../stores/language";
 import { useProgressStore } from "../../stores/progress";
 import { useAIStore } from "../../stores/ai";
 import LanguageSwitcher from "./LanguageSwitcher.vue";
+import AuthButton from "./AuthButton.vue";
 import CountryFlag from "../common/CountryFlag.vue";
 
 defineProps<{
@@ -137,6 +138,8 @@ function navigate(path: string) {
         >
           <i :class="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"></i>
         </button>
+
+        <AuthButton />
       </div>
     </div>
   </header>

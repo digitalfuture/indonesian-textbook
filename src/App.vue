@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from "vue";
 import { useProgressStore } from "./stores/progress";
+import { useAuthStore } from "./stores/auth";
 import { useLoadingBar } from "./composables/useLoadingBar";
 import AppHeader from "./components/Layout/AppHeader.vue";
 import AppSidebar from "./components/Layout/AppSidebar.vue";
@@ -8,6 +9,7 @@ import AppBottomNav from "./components/Layout/AppBottomNav.vue";
 import AppFooter from "./components/Layout/AppFooter.vue";
 
 const progressStore = useProgressStore();
+const authStore = useAuthStore();
 const { isLoading } = useLoadingBar();
 
 const drawerVisible = ref(false);
@@ -16,6 +18,7 @@ let timeInterval: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
   progressStore.init();
+  authStore.init();
   // Track time spent every 30 seconds
   timeInterval = setInterval(() => {
     progressStore.addTimeSpent(0.5);

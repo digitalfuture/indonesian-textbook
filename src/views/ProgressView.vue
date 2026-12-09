@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import { useProgressStore } from "../stores/progress";
+import { useAuthStore } from "../stores/auth";
 import { useLanguageStore } from "../stores/language";
 import { useAIStore } from "../stores/ai";
 import { useExerciseData } from "../composables/useExercises";
@@ -14,6 +15,7 @@ import CountryFlag from "../components/common/CountryFlag.vue";
 const router = useRouter();
 const toast = useToast();
 const progressStore = useProgressStore();
+const authStore = useAuthStore();
 const langStore = useLanguageStore();
 const aiStore = useAIStore();
 const { allExercises } = useExerciseData();
@@ -109,6 +111,41 @@ function importProgress() {
       life: 3500,
     });
   }
+}
+
+async function handleGoogleSignIn() {
+  const ok = await authStore.signInWithGoogle();
+  if (ok) {
+    toast.add({
+      severity: "success",
+      summary: t("auth.signedInToast"),
+      life: 2800,
+    });
+  } else if (authStore.errorMessage) {
+    toast.add({
+      severity: "error",
+      summary: t("auth.signInErrorToast"),
+      life: 3500,
+    });
+  }
+}
+
+async function handleCloudSync() {
+  const ok = await authStore.syncNow();
+  toast.add({
+    severity: ok ? "success" : "error",
+    summary: ok ? t("auth.syncSuccessToast") : t("auth.status.error"),
+    life: 2500,
+  });
+}
+
+async function handleGoogleSignOut() {
+  await authStore.signOut();
+  toast.add({
+    severity: "info",
+    summary: t("auth.signedOutToast"),
+    life: 2600,
+  });
 }
 
 function confirmResetProgress() {
@@ -273,6 +310,81 @@ const achievementList = [
             </span>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Cloud Sync (Google) -->
+    <section class="cloud-sync-section content-card">
+      <div class="cloud-sync-head">
+        <div class="cloud-sync-copy">
+          <h2>{{ $t('auth.cloudTitle') }}</h2>
+          <p class="cloud-sync-desc">
+            {{ authStore.isAuthenticated ? $t('auth.cloudDescSignedIn') : $t('auth.cloudDescGuest') }}
+          </p>
+        </div>
+        <div v-if="authStore.isAuthenticated" class="cloud-user-pill">
+          <img
+            v-if="authStore.user?.photoURL"
+            :src="authStore.user.photoURL"
+            alt=""
+            class="cloud-user-avatar"
+            referrerpolicy="no-referrer"
+          />
+          <div class="cloud-user-meta">
+            <strong>{{ authStore.user?.displayName || 'Google' }}</strong>
+            <span>{{ authStore.user?.email }}</span>
+          </div>
+          <span class="cloud-sync-status" :class="authStore.syncStatus">
+            <i
+              :class="
+                authStore.syncStatus === 'syncing'
+                  ? 'pi pi-spin pi-sync'
+                  : authStore.syncStatus === 'error'
+                    ? 'pi pi-exclamation-triangle'
+                    : 'pi pi-check-circle'
+              "
+            ></i>
+            {{ $t('auth.status.' + authStore.syncStatus) }}
+          </span>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <button
+          v-if="!authStore.isAuthenticated"
+          class="btn google-cta-btn"
+          :disabled="authStore.isLoading"
+          @click="handleGoogleSignIn"
+          type="button"
+        >
+          <svg class="google-cta-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+            <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+          </svg>
+          <span>{{ $t('auth.signInWithGoogle') }}</span>
+        </button>
+        <template v-else>
+          <button
+            class="btn btn-primary"
+            :disabled="authStore.syncStatus === 'syncing'"
+            @click="handleCloudSync"
+            type="button"
+          >
+            <i :class="authStore.syncStatus === 'syncing' ? 'pi pi-spin pi-sync' : 'pi pi-refresh'"></i>
+            <span>{{ $t('auth.syncNow') }}</span>
+          </button>
+          <button
+            class="btn btn-outline"
+            :disabled="authStore.isLoading"
+            @click="handleGoogleSignOut"
+            type="button"
+          >
+            <i class="pi pi-sign-out"></i>
+            <span>{{ $t('auth.signOut') }}</span>
+          </button>
+        </template>
       </div>
     </section>
 
@@ -628,6 +740,103 @@ section h2 {
 .status-pill.success { background: var(--success-soft); color: var(--success); }
 .status-pill.active { background: var(--primary-soft); color: var(--primary); }
 .status-pill.neutral { background: var(--bg-subtle); color: var(--muted); }
+
+/* Cloud Sync */
+.cloud-sync-section h2 {
+  margin-bottom: 0.4rem;
+}
+
+.cloud-sync-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.1rem;
+}
+
+.cloud-sync-desc {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin: 0;
+  max-width: 58ch;
+}
+
+.cloud-user-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.cloud-user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.cloud-user-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.cloud-user-meta strong {
+  font-size: 0.88rem;
+  color: var(--text-h);
+}
+
+.cloud-user-meta span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.cloud-sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--muted);
+}
+
+.cloud-sync-status.synced {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.cloud-sync-status.error {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+
+.google-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: var(--bg-card);
+  color: var(--text-h);
+  border: 1.5px solid var(--border);
+  font-weight: 600;
+}
+
+.google-cta-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.google-cta-icon {
+  width: 18px;
+  height: 18px;
+}
 
 /* Settings */
 .settings-section h2 {

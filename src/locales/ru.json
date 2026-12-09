@@ -447,5 +447,20 @@
   "home.daily.srsAllClear": "На сегодня всё повторено",
   "home.daily.mistakesSub": "Закрепить {count} заданий",
   "home.daily.matrixSub": "Автоматизм времён и фраз",
-  "home.daily.listeningSub": "Фразы на слух и диктант"
+  "home.daily.listeningSub": "Фразы на слух и диктант",
+  "auth.signIn": "Войти",
+  "auth.signInWithGoogle": "Войти через Google",
+  "auth.signOut": "Выйти",
+  "auth.syncNow": "Синхронизировать",
+  "auth.status.synced": "Прогресс в облаке",
+  "auth.status.syncing": "Синхронизация...",
+  "auth.status.error": "Ошибка синхронизации",
+  "auth.status.idle": "Облачная синхронизация",
+  "auth.cloudTitle": "Облачная синхронизация (Google)",
+  "auth.cloudDescGuest": "Войдите через Google, чтобы сохранить прогресс в облаке и продолжать обучение с телефона и компьютера. Текущий прогресс не потеряется.",
+  "auth.cloudDescSignedIn": "Ваш прогресс автоматически сохраняется в облаке и объединяется между всеми устройствами.",
+  "auth.signedInToast": "Вы вошли через Google — прогресс синхронизирован",
+  "auth.signedOutToast": "Вы вышли из аккаунта (локальный прогресс сохранён)",
+  "auth.syncSuccessToast": "Прогресс синхронизирован с облаком",
+  "auth.signInErrorToast": "Не удалось войти через Google. Попробуйте ещё раз."
 }

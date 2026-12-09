@@ -22,6 +22,21 @@ export const useProgressStore = defineStore("progress", () => {
   // Состояние
   const progress = ref<UserProgress>(createDefaultProgress());
   const isInitialized = ref(false);
+  const lastLocalMutationAt = ref(0);
+
+  function persist(syncCloud = true) {
+    saveProgress(progress.value);
+    if (syncCloud) {
+      lastLocalMutationAt.value = Date.now();
+    }
+  }
+
+  function replaceProgress(next: UserProgress) {
+    progress.value = next;
+    syncLearnedWordsFromLessons();
+    checkAchievements();
+    saveProgress(progress.value);
+  }
 
   // Инициализация
   function init() {
@@ -115,7 +130,7 @@ export const useProgressStore = defineStore("progress", () => {
     }
 
     if (updated) {
-      saveProgress(progress.value);
+      persist(false);
     }
   }
 
@@ -166,7 +181,7 @@ export const useProgressStore = defineStore("progress", () => {
     // Проверяем достижения
     checkAchievements();
 
-    saveProgress(progress.value);
+    persist();
   }
 
   function uncompleteLesson(lessonId: number) {
@@ -188,7 +203,7 @@ export const useProgressStore = defineStore("progress", () => {
       ).length,
     });
 
-    saveProgress(progress.value);
+    persist();
   }
 
   function resetLessonProgress(lessonId: number) {
@@ -208,7 +223,7 @@ export const useProgressStore = defineStore("progress", () => {
       ).length,
     });
 
-    saveProgress(progress.value);
+    persist();
   }
 
   function setLessonStep(
@@ -226,7 +241,7 @@ export const useProgressStore = defineStore("progress", () => {
       currentStep: step,
     };
 
-    saveProgress(progress.value);
+    persist();
   }
 
   function completeExercise(
@@ -261,7 +276,7 @@ export const useProgressStore = defineStore("progress", () => {
     // Обновляем серию
     progress.value = updateStreak(progress.value);
 
-    saveProgress(progress.value);
+    persist();
   }
 
   // Методы для работы со словами
@@ -291,7 +306,7 @@ export const useProgressStore = defineStore("progress", () => {
       });
 
       checkAchievements();
-      saveProgress(progress.value);
+      persist();
     }
   }
 
@@ -321,7 +336,7 @@ export const useProgressStore = defineStore("progress", () => {
     if (nextLearned) {
       checkAchievements();
     }
-    saveProgress(progress.value);
+    persist();
   }
 
   // SRS: интервальное повторение слова (again / hard / good / easy)
@@ -385,7 +400,7 @@ export const useProgressStore = defineStore("progress", () => {
     });
     progress.value = updateStreak(progress.value);
     checkAchievements();
-    saveProgress(progress.value);
+    persist();
 
     return nextInterval;
   }
@@ -442,7 +457,7 @@ export const useProgressStore = defineStore("progress", () => {
       count: (prev?.count || 0) + 1,
       lastMistakeAt: new Date().toISOString(),
     };
-    saveProgress(progress.value);
+    persist();
   }
 
   function resolveExerciseMistake(exerciseId: number) {
@@ -458,7 +473,7 @@ export const useProgressStore = defineStore("progress", () => {
         count: current.count - 1,
       };
     }
-    saveProgress(progress.value);
+    persist();
   }
 
   const mistakeExerciseIds = computed<number[]>(() => {
@@ -481,7 +496,7 @@ export const useProgressStore = defineStore("progress", () => {
       lastPracticed: new Date().toISOString(),
     };
 
-    saveProgress(progress.value);
+    persist();
   }
 
   // Избранные слова
@@ -494,7 +509,7 @@ export const useProgressStore = defineStore("progress", () => {
       progress.value.favoriteWords.splice(index, 1);
     }
 
-    saveProgress(progress.value);
+    persist();
   }
 
   function isFavoriteWord(wordId: number): boolean {
@@ -518,7 +533,7 @@ export const useProgressStore = defineStore("progress", () => {
     const key = word.toLowerCase().trim();
     const current = progress.value.wordMastery[key] || 0;
     progress.value.wordMastery[key] = Math.min(5, current + 1);
-    saveProgress(progress.value);
+    persist();
   }
 
   function resetWordMastery(word: string) {
@@ -527,7 +542,7 @@ export const useProgressStore = defineStore("progress", () => {
     }
     const key = word.toLowerCase().trim();
     progress.value.wordMastery[key] = 0;
-    saveProgress(progress.value);
+    persist();
   }
 
   // Настройки
@@ -537,7 +552,7 @@ export const useProgressStore = defineStore("progress", () => {
       ...newSettings,
     };
 
-    saveProgress(progress.value);
+    persist();
   }
 
   // Достижения
@@ -552,7 +567,7 @@ export const useProgressStore = defineStore("progress", () => {
         unlockedAt: new Date().toISOString(),
       });
 
-      saveProgress(progress.value);
+      persist();
     }
   }
 
@@ -605,7 +620,7 @@ export const useProgressStore = defineStore("progress", () => {
     const imported = importProgress(jsonString);
     if (imported) {
       progress.value = imported;
-      saveProgress(progress.value);
+      persist();
       return true;
     }
     return false;
@@ -614,15 +629,18 @@ export const useProgressStore = defineStore("progress", () => {
   function resetProgress() {
     clearProgress();
     progress.value = createDefaultProgress();
+    persist(true);
   }
 
   // Обновление времени
   function addTimeSpent(minutes: number) {
+    const prevBucket = Math.floor(progress.value.statistics.timeSpent / 5);
+    const nextTime = progress.value.statistics.timeSpent + minutes;
     progress.value = updateStatistics(progress.value, {
-      timeSpent: progress.value.statistics.timeSpent + minutes,
+      timeSpent: nextTime,
     });
 
-    saveProgress(progress.value);
+    persist(Math.floor(nextTime / 5) !== prevBucket);
   }
 
   // Тематические словари (отдельный прогресс, не влияющий на 500 базовых слов)
@@ -641,7 +659,7 @@ export const useProgressStore = defineStore("progress", () => {
       progress.value.thematicLearned.push(key);
       progress.value = updateStreak(progress.value);
     }
-    saveProgress(progress.value);
+    persist();
   }
 
   function markThematicWordLearned(key: string) {
@@ -651,7 +669,7 @@ export const useProgressStore = defineStore("progress", () => {
     if (!progress.value.thematicLearned.includes(key)) {
       progress.value.thematicLearned.push(key);
       progress.value = updateStreak(progress.value);
-      saveProgress(progress.value);
+      persist();
     }
   }
 
@@ -680,6 +698,7 @@ export const useProgressStore = defineStore("progress", () => {
     // Состояние
     progress,
     isInitialized,
+    lastLocalMutationAt,
 
     // Вычисляемые свойства
     totalPoints,
@@ -701,6 +720,7 @@ export const useProgressStore = defineStore("progress", () => {
 
     // Методы
     init,
+    replaceProgress,
     getWordMastery,
     incrementWordMastery,
     resetWordMastery,

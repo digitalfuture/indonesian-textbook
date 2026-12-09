@@ -5,6 +5,7 @@ import { useTheme } from "../../composables/useTheme";
 import { useSound } from "../../composables/useSound";
 import { useLanguageStore } from "../../stores/language";
 import { useProgressStore } from "../../stores/progress";
+import { useAuthStore } from "../../stores/auth";
 import { useAIStore } from "../../stores/ai";
 import CountryFlag from "../common/CountryFlag.vue";
 
@@ -22,6 +23,7 @@ const { theme, toggleTheme } = useTheme();
 const { isSoundEnabled, toggleSound } = useSound();
 const langStore = useLanguageStore();
 const progressStore = useProgressStore();
+const authStore = useAuthStore();
 const aiStore = useAIStore();
 
 const drawerVisible = ref(false);
@@ -121,6 +123,44 @@ function onMenuClick(path: string) {
       </nav>
 
       <div class="drawer-footer-section">
+        <button
+          v-if="!authStore.isAuthenticated"
+          class="drawer-google-btn"
+          :disabled="authStore.isLoading"
+          @click="authStore.signInWithGoogle()"
+          type="button"
+        >
+          <svg class="drawer-google-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+            <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+          </svg>
+          <span>{{ $t('auth.signInWithGoogle') }}</span>
+        </button>
+        <div v-else class="drawer-user-row">
+          <div class="drawer-user-info">
+            <img
+              v-if="authStore.user?.photoURL"
+              :src="authStore.user.photoURL"
+              alt=""
+              class="drawer-user-avatar"
+              referrerpolicy="no-referrer"
+            />
+            <div class="drawer-user-text">
+              <strong>{{ authStore.user?.displayName || 'Google' }}</strong>
+              <span>{{ $t('auth.status.' + authStore.syncStatus) }}</span>
+            </div>
+          </div>
+          <button
+            class="drawer-signout-btn"
+            :title="$t('auth.signOut')"
+            @click="authStore.signOut()"
+            type="button"
+          >
+            <i class="pi pi-sign-out"></i>
+          </button>
+        </div>
         <button class="drawer-action-toggle" @click="toggleSound" type="button">
           <i :class="isSoundEnabled ? 'pi pi-volume-up' : 'pi pi-volume-off'"></i>
           <span>{{ $t(isSoundEnabled ? 'sound.enabled' : 'sound.disabled') }}</span>
@@ -264,5 +304,99 @@ function onMenuClick(path: string) {
   font-size: 1.05rem;
   width: 1.3rem;
   text-align: center;
+}
+
+.drawer-google-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.35rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-h);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.drawer-google-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.drawer-google-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.drawer-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  margin-bottom: 0.35rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.drawer-user-info {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.drawer-user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.drawer-user-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.drawer-user-text strong {
+  font-size: 0.84rem;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawer-user-text span {
+  font-size: 0.74rem;
+  color: var(--success);
+}
+
+.drawer-signout-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.drawer-signout-btn:hover {
+  background: rgba(220, 38, 38, 0.1);
+  color: #dc2626;
 }
 </style>
