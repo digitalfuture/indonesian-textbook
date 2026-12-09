@@ -35,6 +35,8 @@ const isCorrect = ref(false);
 const isTypoAccepted = ref(false);
 const selectedOption = ref("");
 const typedAnswer = ref("");
+const clozeAnswers = ref<string[]>([]);
+const clozeResults = ref<Array<{ isCorrect: boolean; isTypoAccepted: boolean }>>([]);
 const showHint = ref(false);
 const sessionDone = ref(false);
 
@@ -45,6 +47,11 @@ const justMasteredIds = ref<number[]>([]);
 const retryCounts = new Map<string, number>();
 
 const inputRef = ref<HTMLInputElement | null>(null);
+const clozeInputRefs = ref<(HTMLInputElement | null)[]>([]);
+
+function setClozeInputRef(el: unknown, idx: number) {
+  clozeInputRefs.value[idx] = el instanceof HTMLInputElement ? el : null;
+}
 
 const currentItem = computed<FlowItem | null>(() => {
   if (sessionDone.value || currentIndex.value >= queue.value.length) return null;
@@ -77,6 +84,20 @@ const touchedWordsList = computed(() => {
     .filter((w): w is DictionaryWord => Boolean(w));
 });
 
+const isClozeItem = computed(() => {
+  const item = currentItem.value;
+  return Boolean(item && item.kind === "word_cloze" && item.cloze);
+});
+
+const allClozeFilled = computed(() => {
+  const item = currentItem.value;
+  if (!item?.cloze) return false;
+  return (
+    clozeAnswers.value.length === item.cloze.blankCount &&
+    clozeAnswers.value.every((a) => a.trim().length > 0)
+  );
+});
+
 const isTextInputItem = computed(() => {
   const item = currentItem.value;
   if (!item) return false;
@@ -106,6 +127,18 @@ const hintText = computed(() => {
     .join(" ");
 });
 
+function prepareStepInputs() {
+  const item = currentItem.value;
+  clozeInputRefs.value = [];
+  if (item?.kind === "word_cloze" && item.cloze) {
+    clozeAnswers.value = Array.from({ length: item.cloze.blankCount }, () => "");
+    clozeResults.value = [];
+  } else {
+    clozeAnswers.value = [];
+    clozeResults.value = [];
+  }
+}
+
 function startNewSession() {
   retryCounts.clear();
   const lp = progressStore.lessonProgress(props.lessonId);
@@ -133,6 +166,7 @@ function startNewSession() {
   touchedWordIds.value = [];
   justMasteredIds.value = [];
 
+  prepareStepInputs();
   nextTick(onStepShown);
 }
 
@@ -146,7 +180,9 @@ function onStepShown() {
       speak(item.word.word);
     }
   }
-  if (isTextInputItem.value) {
+  if (isClozeItem.value) {
+    nextTick(() => clozeInputRefs.value[0]?.focus());
+  } else if (isTextInputItem.value) {
     nextTick(() => inputRef.value?.focus());
   }
 }
@@ -165,7 +201,11 @@ function recordTouchedWord(wordId: number) {
   }
 }
 
-function finishAnswer(correct: boolean, typoAccepted = false) {
+function finishAnswer(
+  correct: boolean,
+  typoAccepted = false,
+  perWordResults?: Array<{ wordId: number; correct: boolean }>,
+) {
   const item = currentItem.value;
   if (!item || answered.value) return;
 
@@ -176,7 +216,18 @@ function finishAnswer(correct: boolean, typoAccepted = false) {
   if (correct) correctCount.value += 1;
 
   // Update 3-phase memory / exercise progress
-  if (item.word) {
+  if (perWordResults && perWordResults.length > 0) {
+    for (const entry of perWordResults) {
+      recordTouchedWord(entry.wordId);
+      const res = progressStore.recordFlowWordAnswer(entry.wordId, entry.correct);
+      if (res.justMastered && !justMasteredIds.value.includes(entry.wordId)) {
+        justMasteredIds.value.push(entry.wordId);
+      }
+    }
+    if (isSoundEnabled.value && item.cloze) {
+      speak(item.cloze.fullSentence);
+    }
+  } else if (item.word) {
     recordTouchedWord(item.word.id);
     const res = progressStore.recordFlowWordAnswer(item.word.id, correct);
     if (res.justMastered && !justMasteredIds.value.includes(item.word.id)) {
@@ -234,8 +285,49 @@ function submitText() {
   finishAnswer(evalRes.isCorrect, evalRes.isTypoAccepted);
 }
 
+function submitCloze() {
+  const item = currentItem.value;
+  if (answered.value || !item?.cloze || !allClozeFilled.value) return;
+
+  const blanks = item.cloze.segments.filter((s) => s.type === "blank");
+  const results: Array<{ isCorrect: boolean; isTypoAccepted: boolean }> = [];
+  const perWordResults: Array<{ wordId: number; correct: boolean }> = [];
+  let allOk = true;
+  let anyTypo = false;
+
+  blanks.forEach((seg, idx) => {
+    const userVal = clozeAnswers.value[idx] || "";
+    const expectedStr = (
+      seg.acceptedAnswers && seg.acceptedAnswers.length > 0 ? seg.acceptedAnswers : [seg.text]
+    ).join(" | ");
+    const evalRes = evaluateTextAnswer(userVal, expectedStr);
+    results.push({ isCorrect: evalRes.isCorrect, isTypoAccepted: evalRes.isTypoAccepted });
+    if (!evalRes.isCorrect) allOk = false;
+    if (evalRes.isTypoAccepted) anyTypo = true;
+    if (typeof seg.wordId === "number") {
+      perWordResults.push({ wordId: seg.wordId, correct: evalRes.isCorrect });
+    }
+  });
+
+  clozeResults.value = results;
+  finishAnswer(allOk, allOk && anyTypo, perWordResults);
+}
+
 function skipAsDontKnow() {
-  if (answered.value || !currentItem.value) return;
+  const item = currentItem.value;
+  if (answered.value || !item) return;
+  if (item.kind === "word_cloze" && item.cloze) {
+    clozeResults.value = Array.from({ length: item.cloze.blankCount }, () => ({
+      isCorrect: false,
+      isTypoAccepted: false,
+    }));
+    const perWordResults = item.cloze.blankWordIds.map((wordId) => ({
+      wordId,
+      correct: false,
+    }));
+    finishAnswer(false, false, perWordResults);
+    return;
+  }
   finishAnswer(false, false);
 }
 
@@ -250,6 +342,7 @@ function nextStep() {
 
   if (currentIndex.value < queue.value.length - 1) {
     currentIndex.value += 1;
+    prepareStepInputs();
     nextTick(onStepShown);
   } else {
     sessionDone.value = true;
@@ -264,13 +357,33 @@ function onKeyDown(e: KeyboardEvent) {
     if (answered.value) {
       e.preventDefault();
       nextStep();
+    } else if (isClozeItem.value) {
+      e.preventDefault();
+      const activeIdx = clozeInputRefs.value.findIndex((el) => el === document.activeElement);
+      if (
+        activeIdx >= 0 &&
+        activeIdx < clozeAnswers.value.length - 1 &&
+        !clozeAnswers.value[activeIdx + 1]?.trim()
+      ) {
+        clozeInputRefs.value[activeIdx + 1]?.focus();
+      } else if (allClozeFilled.value) {
+        submitCloze();
+      } else {
+        const firstEmpty = clozeAnswers.value.findIndex((a) => !a.trim());
+        if (firstEmpty >= 0) clozeInputRefs.value[firstEmpty]?.focus();
+      }
     } else if (isTextInputItem.value && typedAnswer.value.trim()) {
       e.preventDefault();
       submitText();
     }
     return;
   }
-  if (!answered.value && !isTextInputItem.value && ["1", "2", "3", "4"].includes(e.key)) {
+  if (
+    !answered.value &&
+    !isTextInputItem.value &&
+    !isClozeItem.value &&
+    ["1", "2", "3", "4"].includes(e.key)
+  ) {
     const opts =
       currentItem.value.kind === "lesson_exercise"
         ? currentItem.value.exercise?.options
@@ -405,22 +518,116 @@ defineExpose({
           </div>
         </template>
 
-        <!-- 4. Word Type (native -> type target) -->
+        <!-- 4. Contextual Sentence Cloze (fill 1 or 2 focus/known words inline) -->
+        <template v-else-if="currentItem.kind === 'word_cloze' && currentItem.cloze">
+          <p class="flow-instruction">
+            {{
+              currentItem.cloze.blankCount > 1
+                ? $t('flow.prompt.clozeMulti')
+                : $t('flow.prompt.clozeSingle')
+            }}
+          </p>
+          <div class="cloze-sentence">
+            <template v-for="(seg, sIdx) in currentItem.cloze.segments" :key="sIdx">
+              <span v-if="seg.type === 'text'" class="cloze-text">{{ seg.text }}</span>
+              <span v-else class="cloze-blank-wrap">
+                <input
+                  :ref="(el) => setClozeInputRef(el, seg.blankIndex ?? 0)"
+                  v-model="clozeAnswers[seg.blankIndex ?? 0]"
+                  type="text"
+                  class="cloze-inline-input"
+                  :class="{
+                    correct: answered && clozeResults[seg.blankIndex ?? 0]?.isCorrect,
+                    wrong:
+                      answered &&
+                      clozeResults[seg.blankIndex ?? 0] &&
+                      !clozeResults[seg.blankIndex ?? 0].isCorrect,
+                  }"
+                  :style="{ width: Math.max(seg.text.length + 2.5, 6.5) + 'ch' }"
+                  :disabled="answered"
+                  :placeholder="
+                    showHint
+                      ? seg.text.length <= 2
+                        ? seg.text[0] + '…'
+                        : seg.text.slice(0, 2) + '…'
+                      : '…'
+                  "
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                />
+                <span
+                  v-if="
+                    answered &&
+                    clozeResults[seg.blankIndex ?? 0] &&
+                    !clozeResults[seg.blankIndex ?? 0].isCorrect
+                  "
+                  class="cloze-correction"
+                >
+                  {{ seg.text }}
+                </span>
+              </span>
+            </template>
+          </div>
+          <p class="cloze-translation">{{ currentItem.cloze.translation }}</p>
+        </template>
+
+        <!-- 5. Word Type (native -> type target fallback) -->
         <template v-else-if="currentItem.kind === 'word_type' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.type') }}</p>
           <h2 class="flow-big-word">{{ currentItem.word.translation }}</h2>
         </template>
 
-        <!-- 5. Lesson Phrase / Grammar Exercise -->
+        <!-- 6. Lesson Phrase / Grammar Exercise -->
         <template v-else-if="currentItem.kind === 'lesson_exercise' && currentItem.exercise">
           <p class="flow-instruction">{{ $t('flow.prompt.exercise') }}</p>
           <h3 class="flow-exercise-question">{{ currentItem.exercise.question }}</h3>
         </template>
       </div>
 
+      <!-- Cloze Action Bar -->
+      <div v-if="isClozeItem && !answered" class="cloze-actions">
+        <button
+          class="btn btn-primary cloze-check-btn"
+          type="button"
+          :disabled="!allClozeFilled"
+          @click="submitCloze"
+        >
+          {{ $t('exercise.check') }}
+        </button>
+
+        <div class="flow-input-helpers">
+          <button
+            v-if="!showHint"
+            class="link-helper-btn"
+            type="button"
+            @click="showHint = true"
+          >
+            <i class="pi pi-question-circle"></i>
+            <span>{{ $t('flow.showHint') }}</span>
+          </button>
+          <span v-else class="hint-chip">
+            {{
+              (currentItem.cloze?.segments || [])
+                .filter((s) => s.type === 'blank')
+                .map((s) => (s.text.length <= 2 ? s.text[0] + '…' : s.text.slice(0, 2) + '…'))
+                .join(' · ')
+            }}
+          </span>
+
+          <button
+            class="link-helper-btn muted"
+            type="button"
+            @click="skipAsDontKnow"
+          >
+            {{ $t('flow.dontKnow') }}
+          </button>
+        </div>
+      </div>
+
       <!-- Answer Options (Multiple Choice) -->
       <div
-        v-if="!isTextInputItem"
+        v-else-if="!isTextInputItem && !isClozeItem"
         class="flow-options-grid"
       >
         <button
@@ -444,7 +651,7 @@ defineExpose({
       </div>
 
       <!-- Text Input Area -->
-      <div v-else class="flow-input-area">
+      <div v-else-if="isTextInputItem" class="flow-input-area">
         <div class="flow-input-row">
           <input
             ref="inputRef"
@@ -510,7 +717,10 @@ defineExpose({
             </strong>
           </div>
 
-          <p v-if="!isCorrect || isTypoAccepted" class="fb-correct-line">
+          <p
+            v-if="!isClozeItem && (!isCorrect || isTypoAccepted)"
+            class="fb-correct-line"
+          >
             <span>{{ $t('flow.feedback.answer') }}:</span>
             <strong>{{ expectedAnswerText }}</strong>
             <button
@@ -523,7 +733,19 @@ defineExpose({
             </button>
           </p>
 
-          <p v-if="currentItem.word?.examples?.[0]" class="fb-example">
+          <p v-if="isClozeItem && currentItem.cloze" class="fb-example">
+            <span class="fb-ex-target">{{ currentItem.cloze.fullSentence }}</span>
+            <button
+              class="audio-btn-inline"
+              type="button"
+              @click="speak(currentItem.cloze.fullSentence)"
+            >
+              🔊
+            </button>
+            <span class="fb-ex-tr">— {{ currentItem.cloze.translation }}</span>
+          </p>
+
+          <p v-else-if="currentItem.word?.examples?.[0]" class="fb-example">
             <span class="fb-ex-target">{{ currentItem.word.examples[0].sentence }}</span>
             <button
               class="audio-btn-inline"
@@ -796,6 +1018,90 @@ defineExpose({
   color: var(--text-h);
   margin: 0;
   line-height: 1.45;
+}
+
+.cloze-sentence {
+  font-size: 1.32rem;
+  font-weight: 700;
+  color: var(--text-h);
+  line-height: 2.2;
+  margin: 0.25rem 0 0.65rem;
+  word-break: break-word;
+}
+
+.cloze-blank-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin: 0 0.12rem;
+  vertical-align: baseline;
+}
+
+.cloze-inline-input {
+  display: inline-block;
+  min-width: 6.5ch;
+  max-width: 100%;
+  padding: 0.14rem 0.5rem;
+  border-radius: 8px;
+  border: 2px solid var(--primary);
+  background: var(--bg-subtle);
+  color: var(--text-h);
+  font-family: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.35;
+  outline: none;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cloze-inline-input:focus {
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  background: var(--bg-card);
+}
+
+.cloze-inline-input.correct {
+  border-color: var(--option-correct-border);
+  background: var(--option-correct-bg);
+  color: var(--success);
+}
+
+.cloze-inline-input.wrong {
+  border-color: var(--option-wrong-border);
+  background: var(--option-wrong-bg);
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
+.cloze-correction {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  background: var(--option-correct-bg);
+  border: 1px solid var(--option-correct-border);
+  color: var(--success);
+  font-size: 1.02rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.cloze-translation {
+  margin: 0;
+  font-size: 0.98rem;
+  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.cloze-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cloze-check-btn {
+  align-self: center;
+  min-width: 180px;
 }
 
 .flow-phonetic {
@@ -1259,6 +1565,20 @@ defineExpose({
 
   .flow-big-word {
     font-size: 1.55rem;
+  }
+
+  .cloze-sentence {
+    font-size: 1.12rem;
+    line-height: 2.1;
+  }
+
+  .cloze-inline-input {
+    font-size: 1rem;
+    padding: 0.12rem 0.4rem;
+  }
+
+  .cloze-check-btn {
+    width: 100%;
   }
 
   .flow-input-row {

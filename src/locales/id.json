@@ -481,6 +481,8 @@
   "flow.prompt.recall": "Bagaimana mengatakannya?",
   "flow.prompt.listen": "Dengarkan dan pilih artinya:",
   "flow.prompt.type": "Ketik kata ini:",
+  "flow.prompt.clozeSingle": "Lengkapi kata yang hilang dalam kalimat:",
+  "flow.prompt.clozeMulti": "Lengkapi kata-kata yang hilang dalam kalimat:",
   "flow.prompt.exercise": "Latihan dalam konteks:",
   "flow.typePlaceholder": "Ketik jawaban...",
   "flow.showHint": "Petunjuk",

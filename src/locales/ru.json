@@ -481,6 +481,8 @@
   "flow.prompt.recall": "Как это сказать?",
   "flow.prompt.listen": "Прослушайте и выберите перевод:",
   "flow.prompt.type": "Напишите это слово:",
+  "flow.prompt.clozeSingle": "Вставьте пропущенное слово во фразу:",
+  "flow.prompt.clozeMulti": "Вставьте пропущенные слова во фразу:",
   "flow.prompt.exercise": "Закрепим в контексте:",
   "flow.typePlaceholder": "Введите ответ...",
   "flow.showHint": "Подсказка",
