@@ -9,6 +9,7 @@ defineProps({
   isCompleted: { type: Boolean, default: false },
   wordCount: { type: Number, default: 0 },
   exerciseCount: { type: Number, default: 0 },
+  compact: { type: Boolean, default: false },
 });
 
 const emit = defineEmits<{
@@ -22,12 +23,19 @@ function goToLesson(id?: number) {
 </script>
 
 <template>
-  <header class="lesson-header" v-if="lesson">
-    <div class="lesson-topbar">
-      <button class="back-link" @click="emit('back-to-course')" type="button">
-        <i class="pi pi-arrow-left"></i>
-        <span>{{ $t('lesson.backToCourse') }}</span>
-      </button>
+  <header class="lesson-header" :class="{ 'is-compact': compact }" v-if="lesson">
+    <!-- Compact single-line header during Flow Practice so the full card fits in 1 screen -->
+    <div v-if="compact" class="lesson-compact-bar">
+      <div class="compact-left">
+        <button class="back-link" @click="emit('back-to-course')" type="button">
+          <i class="pi pi-arrow-left"></i>
+          <span class="back-link-text">{{ $t('lesson.backToCourse') }}</span>
+        </button>
+        <span class="lesson-pill">
+          {{ $t('lesson.header.number', { id: lesson.id }) }}
+        </span>
+        <span class="compact-title">{{ lesson.title }}</span>
+      </div>
 
       <div class="lesson-nav-arrows">
         <button
@@ -49,43 +57,104 @@ function goToLesson(id?: number) {
       </div>
     </div>
 
-    <div class="lesson-hero-card">
-      <div class="lesson-badges">
-        <span class="lesson-pill">
-          {{ $t('lesson.header.number', { id: lesson.id }) }}
-        </span>
-        <span v-if="isCompleted" class="completed-pill">
-          <i class="pi pi-check-circle"></i>
-          {{ $t('common.completed') }}
-        </span>
-      </div>
+    <template v-else>
+      <div class="lesson-topbar">
+        <button class="back-link" @click="emit('back-to-course')" type="button">
+          <i class="pi pi-arrow-left"></i>
+          <span>{{ $t('lesson.backToCourse') }}</span>
+        </button>
 
-      <h1>{{ lesson.title }}</h1>
-      <p class="lesson-description">{{ lesson.description }}</p>
-
-      <div class="lesson-meta-row">
-        <span class="meta-chip">
-          <i class="pi pi-bolt"></i>
-          {{ $t('flow.sessionDurationHint') }}
-        </span>
-      </div>
-
-      <div v-if="lesson.objectives && lesson.objectives.length > 0" class="objectives-box">
-        <span class="objectives-label">{{ $t('lesson.objectivesTitle') }}</span>
-        <div class="objectives-list">
-          <span v-for="(obj, i) in lesson.objectives" :key="i" class="objective-chip">
-            <i class="pi pi-check"></i>
-            {{ obj }}
-          </span>
+        <div class="lesson-nav-arrows">
+          <button
+            v-if="prevLesson"
+            class="btn btn-outline btn-sm"
+            @click="goToLesson(prevLesson.id)"
+            type="button"
+          >
+            {{ $t('lesson.header.previous', { id: prevLesson.id }) }}
+          </button>
+          <button
+            v-if="nextLesson"
+            class="btn btn-outline btn-sm"
+            @click="goToLesson(nextLesson.id)"
+            type="button"
+          >
+            {{ $t('lesson.header.next', { id: nextLesson.id }) }}
+          </button>
         </div>
       </div>
-    </div>
+
+      <div class="lesson-hero-card">
+        <div class="lesson-badges">
+          <span class="lesson-pill">
+            {{ $t('lesson.header.number', { id: lesson.id }) }}
+          </span>
+          <span v-if="isCompleted" class="completed-pill">
+            <i class="pi pi-check-circle"></i>
+            {{ $t('common.completed') }}
+          </span>
+        </div>
+
+        <h1>{{ lesson.title }}</h1>
+        <p class="lesson-description">{{ lesson.description }}</p>
+
+        <div class="lesson-meta-row">
+          <span class="meta-chip">
+            <i class="pi pi-bolt"></i>
+            {{ $t('flow.sessionDurationHint') }}
+          </span>
+        </div>
+
+        <div v-if="lesson.objectives && lesson.objectives.length > 0" class="objectives-box">
+          <span class="objectives-label">{{ $t('lesson.objectivesTitle') }}</span>
+          <div class="objectives-list">
+            <span v-for="(obj, i) in lesson.objectives" :key="i" class="objective-chip">
+              <i class="pi pi-check"></i>
+              {{ obj }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </template>
   </header>
 </template>
 
 <style scoped>
 .lesson-header {
   margin-bottom: 1.5rem;
+}
+
+.lesson-header.is-compact {
+  margin-bottom: 0.75rem;
+}
+
+.lesson-compact-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.compact-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.compact-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lesson-topbar {
@@ -240,6 +309,18 @@ function goToLesson(id?: number) {
 
   .lesson-hero-card h1 {
     font-size: 1.45rem;
+  }
+
+  .back-link-text {
+    display: none;
+  }
+
+  .lesson-compact-bar {
+    padding: 0.45rem 0.6rem;
+  }
+
+  .compact-title {
+    font-size: 0.86rem;
   }
 }
 </style>

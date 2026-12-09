@@ -10,7 +10,10 @@ import { useExerciseData } from "../composables/useExercises";
 import { useVocabulary } from "../composables/useVocabulary";
 import LessonHeader from "../components/lesson/LessonHeader.vue";
 import LessonTabs from "../components/lesson/LessonTabs.vue";
-import FlowSessionPlayer from "../components/lesson/FlowSessionPlayer.vue";
+import FlowSessionPlayer, {
+  type CheatSheetContext,
+} from "../components/lesson/FlowSessionPlayer.vue";
+import type { DictionaryWord } from "../utils/types";
 import AIChatView from "./AIChatView.vue";
 
 const route = useRoute();
@@ -50,10 +53,74 @@ const lessonWordIds = computed(() => lesson.value?.vocabulary || []);
 const previewExamples = computed(() => (lesson.value?.content.examples || []).slice(0, 3));
 const showCheatSheet = ref(false);
 const showFullTheory = ref(false);
+const cheatSheetTab = ref<"words" | "rules">("words");
+const cheatSheetSearch = ref("");
+const cheatSheetSort = ref<"flow" | "alpha">("flow");
+const cheatSheetContext = ref<CheatSheetContext>({
+  currentWordIds: [],
+  sessionWordIds: [],
+  isExerciseStep: false,
+});
+
+const vocabById = computed(() => new Map(vocabulary.value.map((w) => [w.id, w])));
+
+const currentStepWords = computed<DictionaryWord[]>(() =>
+  cheatSheetContext.value.currentWordIds
+    .map((id) => vocabById.value.get(id))
+    .filter((w): w is DictionaryWord => Boolean(w)),
+);
+
+const sessionWordsFiltered = computed<DictionaryWord[]>(() => {
+  const currentSet = new Set(cheatSheetContext.value.currentWordIds);
+  return cheatSheetContext.value.sessionWordIds
+    .filter((id) => !currentSet.has(id))
+    .map((id) => vocabById.value.get(id))
+    .filter((w): w is DictionaryWord => Boolean(w));
+});
+
+const otherLessonWords = computed<DictionaryWord[]>(() => {
+  const seen = new Set([
+    ...cheatSheetContext.value.currentWordIds,
+    ...cheatSheetContext.value.sessionWordIds,
+  ]);
+  return lessonWords.value.filter((w) => !seen.has(w.id));
+});
+
+const allCheatSheetWords = computed<DictionaryWord[]>(() => [
+  ...currentStepWords.value,
+  ...sessionWordsFiltered.value,
+  ...otherLessonWords.value,
+]);
+
+const searchedCheatSheetWords = computed<DictionaryWord[]>(() => {
+  const q = cheatSheetSearch.value.trim().toLowerCase();
+  const base = allCheatSheetWords.value;
+  if (q) {
+    return base.filter(
+      (w) =>
+        w.word.toLowerCase().includes(q) ||
+        w.translation.toLowerCase().includes(q) ||
+        (w.pronunciation || "").toLowerCase().includes(q),
+    );
+  }
+  if (cheatSheetSort.value === "alpha") {
+    return [...base].sort((a, b) => a.word.localeCompare(b.word));
+  }
+  return base;
+});
+
+function openCheatSheet(ctx: CheatSheetContext) {
+  cheatSheetContext.value = ctx;
+  cheatSheetSearch.value = "";
+  cheatSheetSort.value = "flow";
+  cheatSheetTab.value = ctx.isExerciseStep && ctx.currentWordIds.length === 0 ? "rules" : "words";
+  showCheatSheet.value = true;
+}
 
 watch(lessonId, () => {
   showCheatSheet.value = false;
   showFullTheory.value = false;
+  cheatSheetSearch.value = "";
 });
 
 function formatPhoneticInline(body: string): string {
@@ -370,6 +437,7 @@ function resetLessonProgress() {
       :isCompleted="isCompleted"
       :wordCount="lessonWords.length"
       :exerciseCount="lessonExercises.length"
+      :compact="currentStep === 'exercises'"
       @navigate="navigateLesson"
       @back-to-course="backToCourse"
     />
@@ -496,13 +564,13 @@ function resetLessonProgress() {
           :lesson-word-ids="lessonWordIds"
           :lesson-exercises="lessonExercises"
           :has-next-lesson="Boolean(nextLesson)"
-          @open-cheatsheet="showCheatSheet = true"
+          @open-cheatsheet="openCheatSheet"
           @next-lesson="nextLesson && navigateLesson(nextLesson.id)"
         />
       </section>
     </main>
 
-    <!-- Cheat Sheet Dialog (Theory peek without leaving the flow) -->
+    <!-- Smart Context-Aware Cheat Sheet Dialog -->
     <PDialog
       v-model:visible="showCheatSheet"
       modal
@@ -510,21 +578,230 @@ function resetLessonProgress() {
       :style="{ width: '680px', maxWidth: '94vw' }"
     >
       <div class="cheatsheet-body">
-        <div
-          class="theory-text"
-          @click="onTheoryClick"
-          v-html="renderTheory(lesson?.content?.theory || '')"
-        ></div>
-        <div v-if="lesson.content.keyPoints?.length" class="key-points">
-          <h3>{{ $t('lesson.keyPoints') }}</h3>
-          <ul class="key-points-list" @click="onTheoryClick">
-            <li
-              v-for="(point, index) in lesson.content.keyPoints"
-              :key="index"
-              class="key-point-item"
-              v-html="renderKeyPoint(point)"
-            ></li>
-          </ul>
+        <!-- Spotlight: Current word(s) on the active flow step -->
+        <div v-if="currentStepWords.length > 0" class="cs-spotlight">
+          <div class="cs-spotlight-label">
+            <i class="pi pi-bolt"></i>
+            <span>{{ $t('flow.cs.currentNow') }}</span>
+          </div>
+          <div
+            v-for="word in currentStepWords"
+            :key="word.id"
+            class="cs-spotlight-card"
+          >
+            <div class="cs-spot-top">
+              <div class="cs-spot-word-group">
+                <strong class="cs-spot-word">{{ word.word }}</strong>
+                <span v-if="word.pronunciation" class="cs-phon">{{ word.pronunciation }}</span>
+                <button
+                  class="audio-btn-inline"
+                  type="button"
+                  @click="speak(word.word)"
+                  :title="$t('sound.toggle')"
+                >
+                  🔊
+                </button>
+              </div>
+              <span class="cs-dots">
+                <span
+                  v-for="n in 5"
+                  :key="n"
+                  class="cs-dot"
+                  :class="{ filled: n <= progressStore.getWordMemoryLevel(word.id) }"
+                ></span>
+              </span>
+            </div>
+            <div class="cs-spot-translation">{{ word.translation }}</div>
+            <div v-if="word.examples?.[0]" class="cs-spot-example">
+              <span class="cs-ex-sent">{{ word.examples[0].sentence }}</span>
+              <button
+                class="audio-btn-inline"
+                type="button"
+                @click="speak(word.examples[0].sentence)"
+              >
+                🔊
+              </button>
+              <span class="cs-ex-tr">— {{ word.examples[0].translation }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabs: Words | Rules -->
+        <div class="cs-tabs">
+          <button
+            class="cs-tab-btn"
+            :class="{ active: cheatSheetTab === 'words' }"
+            type="button"
+            @click="cheatSheetTab = 'words'"
+          >
+            <i class="pi pi-book"></i>
+            <span>{{ $t('flow.cs.tabWords') }}</span>
+            <span class="cs-tab-count">{{ allCheatSheetWords.length }}</span>
+          </button>
+          <button
+            class="cs-tab-btn"
+            :class="{ active: cheatSheetTab === 'rules' }"
+            type="button"
+            @click="cheatSheetTab = 'rules'"
+          >
+            <i class="pi pi-lightbulb"></i>
+            <span>{{ $t('flow.cs.tabRules') }}</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: Ordered & Searchable Words -->
+        <div v-if="cheatSheetTab === 'words'" class="cs-words-panel">
+          <div class="cs-controls-row">
+            <div class="cs-search-wrap">
+              <i class="pi pi-search"></i>
+              <input
+                v-model="cheatSheetSearch"
+                type="text"
+                class="cs-search-input"
+                :placeholder="$t('flow.cs.searchPlaceholder')"
+              />
+              <button
+                v-if="cheatSheetSearch"
+                class="cs-search-clear"
+                type="button"
+                @click="cheatSheetSearch = ''"
+              >
+                ×
+              </button>
+            </div>
+
+            <div v-if="!cheatSheetSearch.trim()" class="cs-sort-toggle">
+              <button
+                class="cs-sort-btn"
+                :class="{ active: cheatSheetSort === 'flow' }"
+                type="button"
+                @click="cheatSheetSort = 'flow'"
+              >
+                {{ $t('flow.cs.sortFlow') }}
+              </button>
+              <button
+                class="cs-sort-btn"
+                :class="{ active: cheatSheetSort === 'alpha' }"
+                type="button"
+                @click="cheatSheetSort = 'alpha'"
+              >
+                {{ $t('flow.cs.sortAlpha') }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Search Results or Alphabetical Flat List -->
+          <div
+            v-if="cheatSheetSearch.trim() || cheatSheetSort === 'alpha'"
+            class="cs-word-list"
+          >
+            <div v-if="searchedCheatSheetWords.length === 0" class="cs-empty">
+              {{ $t('flow.cs.noMatches') }}
+            </div>
+            <div
+              v-for="word in searchedCheatSheetWords"
+              :key="word.id"
+              class="cs-word-row"
+              :class="{ 'is-current': cheatSheetContext.currentWordIds.includes(word.id) }"
+            >
+              <div class="cs-row-main">
+                <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
+                <strong class="cs-row-word">{{ word.word }}</strong>
+                <span v-if="word.pronunciation" class="cs-phon">{{ word.pronunciation }}</span>
+                <span class="cs-row-tr">— {{ word.translation }}</span>
+              </div>
+              <span class="cs-dots">
+                <span
+                  v-for="n in 5"
+                  :key="n"
+                  class="cs-dot"
+                  :class="{ filled: n <= progressStore.getWordMemoryLevel(word.id) }"
+                ></span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Flow-Ordered Grouped List (Session Words -> Rest of Lesson) -->
+          <template v-else>
+            <div v-if="sessionWordsFiltered.length > 0" class="cs-group">
+              <div class="cs-group-title">{{ $t('flow.cs.inThisSession') }}</div>
+              <div class="cs-word-list">
+                <div
+                  v-for="word in sessionWordsFiltered"
+                  :key="word.id"
+                  class="cs-word-row is-session"
+                >
+                  <div class="cs-row-main">
+                    <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
+                    <strong class="cs-row-word">{{ word.word }}</strong>
+                    <span v-if="word.pronunciation" class="cs-phon">{{ word.pronunciation }}</span>
+                    <span class="cs-row-tr">— {{ word.translation }}</span>
+                  </div>
+                  <span class="cs-dots">
+                    <span
+                      v-for="n in 5"
+                      :key="n"
+                      class="cs-dot"
+                      :class="{ filled: n <= progressStore.getWordMemoryLevel(word.id) }"
+                    ></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="otherLessonWords.length > 0" class="cs-group">
+              <div class="cs-group-title">{{ $t('flow.cs.otherLessonWords') }}</div>
+              <div class="cs-word-list">
+                <div
+                  v-for="word in otherLessonWords"
+                  :key="word.id"
+                  class="cs-word-row"
+                >
+                  <div class="cs-row-main">
+                    <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
+                    <strong class="cs-row-word">{{ word.word }}</strong>
+                    <span v-if="word.pronunciation" class="cs-phon">{{ word.pronunciation }}</span>
+                    <span class="cs-row-tr">— {{ word.translation }}</span>
+                  </div>
+                  <span class="cs-dots">
+                    <span
+                      v-for="n in 5"
+                      :key="n"
+                      class="cs-dot"
+                      :class="{ filled: n <= progressStore.getWordMemoryLevel(word.id) }"
+                    ></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- TAB 2: Concise Grammar Rules & Key Points (no word-list wall) -->
+        <div v-else class="cs-rules-panel">
+          <div v-if="lesson.content.keyPoints?.length" class="key-points cs-key-points">
+            <h3>{{ $t('lesson.keyPoints') }}</h3>
+            <ul class="key-points-list" @click="onTheoryClick">
+              <li
+                v-for="(point, index) in lesson.content.keyPoints"
+                :key="index"
+                class="key-point-item"
+                v-html="renderKeyPoint(point)"
+              ></li>
+            </ul>
+          </div>
+          <div
+            v-if="briefTheoryHtml"
+            class="theory-text"
+            @click="onTheoryClick"
+            v-html="briefTheoryHtml"
+          ></div>
+          <div
+            v-else-if="!lesson.content.keyPoints?.length"
+            class="theory-text"
+            @click="onTheoryClick"
+            v-html="renderTheory(lesson?.content?.theory || '')"
+          ></div>
         </div>
       </div>
     </PDialog>
@@ -986,9 +1263,311 @@ function resetLessonProgress() {
 }
 
 .cheatsheet-body {
-  max-height: 70vh;
+  max-height: 74vh;
   overflow-y: auto;
-  padding-right: 0.25rem;
+  padding-right: 0.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.cs-spotlight {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.cs-spotlight-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+}
+
+.cs-spotlight-card {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  border: 1.5px solid rgba(99, 102, 241, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cs-spot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.cs-spot-word-group {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.cs-spot-word {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.cs-spot-translation {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.cs-spot-example {
+  margin-top: 0.25rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed rgba(99, 102, 241, 0.25);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.cs-ex-sent {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.cs-ex-tr {
+  color: var(--muted);
+}
+
+.cs-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  padding: 0.28rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.cs-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: calc(var(--radius-md) - 3px);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.cs-tab-btn.active {
+  background: var(--bg-card);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.cs-tab-count {
+  font-size: 0.72rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--muted);
+}
+
+.cs-tab-btn.active .cs-tab-count {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.cs-words-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.cs-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.cs-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+}
+
+.cs-search-wrap i {
+  position: absolute;
+  left: 0.7rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.cs-search-input {
+  width: 100%;
+  padding: 0.48rem 2rem 0.48rem 2.1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-h);
+  font-size: 0.88rem;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+
+.cs-search-input:focus {
+  border-color: var(--primary);
+  background: var(--bg-card);
+}
+
+.cs-search-clear {
+  position: absolute;
+  right: 0.45rem;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 0 0.25rem;
+}
+
+.cs-sort-toggle {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  padding: 2px;
+}
+
+.cs-sort-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.32rem 0.6rem;
+  border-radius: calc(var(--radius-sm) - 2px);
+  cursor: pointer;
+}
+
+.cs-sort-btn.active {
+  background: var(--bg-card);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.cs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.cs-group-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding-left: 0.2rem;
+}
+
+.cs-word-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.cs-word-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.cs-word-row.is-session {
+  background: var(--bg-card);
+  border-color: rgba(99, 102, 241, 0.28);
+}
+
+.cs-word-row.is-current {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.cs-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 0.38rem;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.cs-row-word {
+  font-size: 0.94rem;
+  color: var(--text-h);
+}
+
+.cs-phon {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.cs-row-tr {
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.cs-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.cs-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.cs-dot.filled {
+  background: var(--success);
+}
+
+.cs-empty {
+  text-align: center;
+  padding: 1.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.cs-rules-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cs-key-points {
+  margin-top: 0;
 }
 
 .brief-theory-cta {

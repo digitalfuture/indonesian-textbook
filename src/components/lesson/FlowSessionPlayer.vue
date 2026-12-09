@@ -25,8 +25,14 @@ const props = defineProps<{
   hasNextLesson: boolean;
 }>();
 
+export interface CheatSheetContext {
+  currentWordIds: number[];
+  sessionWordIds: number[];
+  isExerciseStep: boolean;
+}
+
 const emit = defineEmits<{
-  (e: "open-cheatsheet"): void;
+  (e: "open-cheatsheet", ctx: CheatSheetContext): void;
   (e: "next-lesson"): void;
   (e: "session-finished"): void;
 }>();
@@ -612,6 +618,35 @@ function stageLabelKey(wordId: number): string {
   return "flow.stage.new";
 }
 
+function openCheatSheetWithContext() {
+  const item = currentItem.value;
+  const currentWordIds: number[] = [];
+  if (item?.kind === "word_cloze" && item.cloze) {
+    for (const id of item.cloze.blankWordIds) {
+      if (!currentWordIds.includes(id)) currentWordIds.push(id);
+    }
+  } else if (item?.word) {
+    currentWordIds.push(item.word.id);
+  }
+
+  const sessionWordIds: number[] = [];
+  for (const q of queue.value) {
+    if (q.kind === "word_cloze" && q.cloze) {
+      for (const id of q.cloze.blankWordIds) {
+        if (!sessionWordIds.includes(id)) sessionWordIds.push(id);
+      }
+    } else if (q.word && !sessionWordIds.includes(q.word.id)) {
+      sessionWordIds.push(q.word.id);
+    }
+  }
+
+  emit("open-cheatsheet", {
+    currentWordIds,
+    sessionWordIds,
+    isExerciseStep: item?.kind === "lesson_exercise",
+  });
+}
+
 defineExpose({
   restart: startNewSession,
 });
@@ -633,7 +668,7 @@ defineExpose({
         <button
           class="cheatsheet-btn"
           type="button"
-          @click="emit('open-cheatsheet')"
+          @click="openCheatSheetWithContext"
         >
           <i class="pi pi-lightbulb"></i>
           <span>{{ $t('flow.cheatSheet') }}</span>
