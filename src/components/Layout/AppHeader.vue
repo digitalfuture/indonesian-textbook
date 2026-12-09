@@ -120,7 +120,7 @@ function navigate(path: string) {
         </button>
 
         <button
-          class="icon-btn"
+          class="icon-btn sound-toggle-btn"
           :aria-label="$t(isSoundEnabled ? 'sound.mute' : 'sound.unmute')"
           v-tooltip.bottom="$t(isSoundEnabled ? 'sound.mute' : 'sound.unmute')"
           @click="toggleSound"
@@ -169,10 +169,9 @@ function navigate(path: string) {
 .header-left {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
   min-width: 0;
-  flex-shrink: 1;
-  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .logo {
@@ -341,13 +340,34 @@ function navigate(path: string) {
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 640px) {
+  .speed-pill,
+  .sound-toggle-btn {
+    display: none;
+  }
+
   .logo-text {
     display: none;
   }
 
   .header-inner {
-    padding: 0.55rem 0.75rem;
+    padding: 0.5rem 0.65rem;
+    gap: 0.35rem;
+  }
+
+  .header-end {
+    gap: 0.28rem;
+  }
+
+  .streak-pill {
+    padding: 0.22rem 0.48rem;
+    font-size: 0.76rem;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 0.94rem;
   }
 }
 </style>

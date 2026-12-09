@@ -63,7 +63,7 @@ function navigate(path: string) {
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border-top: 1px solid var(--border);
-    padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+    padding: 0.4rem 0.25rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
   }
 
   .bottom-tab {

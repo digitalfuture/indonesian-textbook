@@ -428,10 +428,15 @@ onUnmounted(() => {
 
 @media (max-width: 640px) {
   .google-signin-btn {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     justify-content: center;
+  }
+
+  .avatar-trigger {
+    width: 32px;
+    height: 32px;
   }
 
   .google-btn-label {

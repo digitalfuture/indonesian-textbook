@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useTheme } from "../../composables/useTheme";
 import { useSound } from "../../composables/useSound";
+import { useSpeech } from "../../composables/useSpeech";
 import { useLanguageStore } from "../../stores/language";
 import { useProgressStore } from "../../stores/progress";
 import { useAuthStore } from "../../stores/auth";
@@ -21,6 +22,7 @@ const router = useRouter();
 const route = useRoute();
 const { theme, toggleTheme } = useTheme();
 const { isSoundEnabled, toggleSound } = useSound();
+const { speechRate, cycleSpeechRate } = useSpeech();
 const langStore = useLanguageStore();
 const progressStore = useProgressStore();
 const authStore = useAuthStore();
@@ -164,6 +166,10 @@ function onMenuClick(path: string) {
         <button class="drawer-action-toggle" @click="toggleSound" type="button">
           <i :class="isSoundEnabled ? 'pi pi-volume-up' : 'pi pi-volume-off'"></i>
           <span>{{ $t(isSoundEnabled ? 'sound.enabled' : 'sound.disabled') }}</span>
+        </button>
+        <button v-if="isSoundEnabled" class="drawer-action-toggle" @click="cycleSpeechRate" type="button">
+          <i class="pi pi-gauge"></i>
+          <span>{{ $t('sound.speed') }}: {{ speechRate }}×</span>
         </button>
         <button class="drawer-action-toggle" @click="toggleTheme" type="button">
           <i :class="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"></i>

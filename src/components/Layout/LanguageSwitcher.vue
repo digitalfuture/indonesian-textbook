@@ -66,4 +66,16 @@ function toggle() {
 .lang-code.highlight {
   color: var(--primary);
 }
+
+@media (max-width: 480px) {
+  .lang-toggle {
+    padding: 0.24rem 0.44rem;
+    gap: 0.22rem;
+    font-size: 0.74rem;
+  }
+
+  .lang-code {
+    font-size: 0.7rem;
+  }
+}
 </style>
