@@ -157,13 +157,15 @@ function navigate(path: string) {
 }
 
 .header-inner {
-  max-width: 1240px;
+  max-width: 1320px;
+  width: 100%;
+  box-sizing: border-box;
   margin: 0 auto;
-  padding: 0.6rem 1rem;
+  padding: 0.6rem 1.15rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.6rem;
 }
 
 .header-left {
@@ -324,19 +326,28 @@ function navigate(path: string) {
     display: none;
   }
 
+  .header-left {
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+
   .desktop-nav {
     display: flex;
   }
 }
 
-@media (max-width: 1220px) and (min-width: 1120px) {
+@media (max-width: 1340px) and (min-width: 1120px) {
   .nav-link {
-    padding: 0.36rem 0.58rem;
+    padding: 0.36rem 0.56rem;
     font-size: 0.81rem;
   }
 
   .nav-link i {
     display: none;
+  }
+
+  .header-end {
+    gap: 0.28rem;
   }
 }
 
