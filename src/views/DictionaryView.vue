@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useProgressStore } from "../stores/progress";
-import { useLanguageStore } from "../stores/language";
+import { useLanguageStore, mapThematicThemeId } from "../stores/language";
 import { useSpeech } from "../composables/useSpeech";
 import { vocabulary as vocabId } from "../data/vocabulary";
 import { vocabularyRu as vocabRu } from "../data/vocabularyRu";
@@ -236,7 +236,7 @@ function setThematicSubMode(sub: "list" | "flashcards") {
 }
 
 watch(
-  () => [route.query.mode, route.query.theme, route.query.sub],
+  () => [route.query.mode, route.query.theme, route.query.sub, langStore.targetLang],
   ([qMode, qTheme, qSub]) => {
     const nextMode: "list" | "flashcards" | "thematic" =
       qMode === "flashcards"
@@ -247,10 +247,13 @@ watch(
     viewMode.value = nextMode;
 
     if (nextMode === "thematic") {
-      const themeStr = typeof qTheme === "string" ? qTheme : null;
+      const rawTheme = typeof qTheme === "string" ? qTheme : null;
+      const mappedTheme = rawTheme
+        ? mapThematicThemeId(rawTheme, langStore.targetLang)
+        : null;
       const validTheme =
-        themeStr && thematicDictionaries.value.some((t) => t.id === themeStr)
-          ? themeStr
+        mappedTheme && thematicDictionaries.value.some((t) => t.id === mappedTheme)
+          ? mappedTheme
           : null;
       if (selectedThemeId.value !== validTheme) {
         selectedThemeId.value = validTheme;
@@ -306,9 +309,15 @@ watch([selectedThemeId, thematicCardFilter], () => {
 
 watch(
   () => langStore.targetLang,
-  () => {
-    selectedThemeId.value = null;
+  (nextTarget) => {
     thematicGlobalSearch.value = "";
+    thematicSearch.value = "";
+    if (selectedThemeId.value) {
+      const mapped = mapThematicThemeId(selectedThemeId.value, nextTarget);
+      selectedThemeId.value = thematicDictionaries.value.some((t) => t.id === mapped)
+        ? mapped
+        : null;
+    }
   },
 );
 const searchQuery = ref("");

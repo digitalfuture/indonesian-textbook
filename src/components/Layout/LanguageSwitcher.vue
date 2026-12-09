@@ -20,11 +20,9 @@ const langStore = useLanguageStore();
 
 function toggle() {
   if (langStore.interfaceLang === "ru") {
-    langStore.setInterface("id");
-    langStore.setTarget("ru");
+    langStore.setLanguages("id", "ru");
   } else {
-    langStore.setInterface("ru");
-    langStore.setTarget("id");
+    langStore.setLanguages("ru", "id");
   }
 }
 </script>

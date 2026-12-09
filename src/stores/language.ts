@@ -1,6 +1,15 @@
 import { defineStore } from "pinia";
-import { ref, computed } from "vue";
+import { ref } from "vue";
 import { useRouter } from "vue-router";
+
+export function mapThematicThemeId(theme: string, nextTarget: string): string {
+  if (nextTarget === "ru") {
+    if (theme === "dishes_id") return "dishes_ru";
+    return theme.endsWith("_ru") ? theme : `${theme}_ru`;
+  }
+  if (theme === "dishes_ru") return "dishes_id";
+  return theme.endsWith("_ru") ? theme.slice(0, -3) : theme;
+}
 
 export const useLanguageStore = defineStore("language", () => {
   const interfaceLang = ref("ru");
@@ -24,12 +33,28 @@ export const useLanguageStore = defineStore("language", () => {
     await navigate();
   }
 
+  async function setLanguages(iface: "ru" | "id", target: "ru" | "id") {
+    interfaceLang.value = iface;
+    targetLang.value = target;
+    await navigate();
+  }
+
   async function navigate() {
-    const currentPath = router.currentRoute.value.path;
-    const segments = currentPath.split("/").filter(Boolean);
+    const current = router.currentRoute.value;
+    const segments = current.path.split("/").filter(Boolean);
     const rest = segments.slice(2).join("/");
     const path = `/${interfaceLang.value}/${targetLang.value}${rest ? "/" + rest : ""}`;
-    await router.push(path);
+
+    const nextQuery = { ...current.query };
+    if (typeof nextQuery.theme === "string" && nextQuery.theme) {
+      nextQuery.theme = mapThematicThemeId(nextQuery.theme, targetLang.value);
+    }
+
+    await router.push({
+      path,
+      query: nextQuery,
+      hash: current.hash || undefined,
+    });
   }
 
   return {
@@ -38,5 +63,6 @@ export const useLanguageStore = defineStore("language", () => {
     init,
     setInterface,
     setTarget,
+    setLanguages,
   };
 });
