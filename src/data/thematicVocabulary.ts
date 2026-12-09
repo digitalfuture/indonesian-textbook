@@ -681,7 +681,7 @@ export const thematicDictionariesRu: ThematicDictionary[] = [
     hasImages: true,
     words: [
       { key: "ru_fauna:кошка", word: "кошка", pronunciation: "[kosh-ka]", translation: "kucing (betina / umum)", image: "images/fauna/kucing.webp", example: { sentence: "У меня дома живёт белая кошка", translation: "Di rumah saya tinggal seekor kucing putih" } },
-      { key: "ru_fauna:кот", word: "кот", pronunciation: "[kot]", translation: "kucing jantan", image: "images/fauna/kot.webp", example: { sentence: "Кот спит на диване", translation: "Kucing jantan itu tidur di sofa" } },
+      { key: "ru_fauna:кот", word: "кот", pronunciation: "[kot]", translation: "kucing jantan", image: "images/fauna/kot-v2.webp", example: { sentence: "Кот спит на диване", translation: "Kucing jantan itu tidur di sofa" } },
       { key: "ru_fauna:собака", word: "собака", pronunciation: "[sa-ba-ka]", translation: "anjing", image: "images/fauna/anjing.webp", example: { sentence: "Эта собака очень умная и добрая", translation: "Anjing ini sangat pintar dan ramah" } },
       { key: "ru_fauna:медведь", word: "медведь", pronunciation: "[myed-vyet']", translation: "beruang", image: "images/fauna/medved.webp", note: "Simbol alam liar Rusia; harfiah «pemakan madu»", example: { sentence: "Бурый медведь живёт в сибирском лесу", translation: "Beruang cokelat hidup di hutan Siberia" } },
       { key: "ru_fauna:волк", word: "волк", pronunciation: "[volk]", translation: "serigala", image: "images/fauna/volk.webp", example: { sentence: "Волки живут в лесу стаями", translation: "Serigala hidup berkelompok di hutan" } },
