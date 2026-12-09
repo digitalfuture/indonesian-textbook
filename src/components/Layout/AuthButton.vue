@@ -437,5 +437,9 @@ onUnmounted(() => {
   .google-btn-label {
     display: none;
   }
+
+  .account-dropdown {
+    width: min(260px, calc(100vw - 1.5rem));
+  }
 }
 </style>
