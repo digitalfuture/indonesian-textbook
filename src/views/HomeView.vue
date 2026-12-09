@@ -50,7 +50,7 @@ const visibleLessons = computed(() => {
         doneExercises,
         totalExercises,
         wordCount: lesson.vocabulary?.length || 0,
-        currentStep: lp?.currentStep || "theory",
+        currentStep: lp?.currentStep || "exercises",
       };
     });
 });
@@ -175,17 +175,17 @@ function navigateTo(path: string) {
         <div class="cycle-strip">
           <div class="cycle-step">
             <span class="cycle-num">1</span>
-            <span>{{ $t('flow.cycle.shortTheory') }}</span>
-          </div>
-          <i class="pi pi-arrow-right cycle-arrow"></i>
-          <div class="cycle-step">
-            <span class="cycle-num">2</span>
             <span>{{ $t('flow.cycle.liveFlow') }}</span>
           </div>
           <i class="pi pi-arrow-right cycle-arrow"></i>
           <div class="cycle-step">
-            <span class="cycle-num">3</span>
+            <span class="cycle-num">2</span>
             <span>{{ $t('flow.cycle.autoMemory') }}</span>
+          </div>
+          <i class="pi pi-arrow-right cycle-arrow"></i>
+          <div class="cycle-step">
+            <span class="cycle-num">3</span>
+            <span>{{ $t('flow.cycle.reviewTheory') }}</span>
           </div>
         </div>
       </div>

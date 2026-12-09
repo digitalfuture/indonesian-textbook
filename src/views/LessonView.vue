@@ -454,20 +454,44 @@ function resetLessonProgress() {
     />
 
     <main class="lesson-content">
-      <!-- STEP 1: BRIEF THEORY (Minimal start, no intimidating word list) -->
+      <!-- STEP 1: UNIFIED FLOW PRACTICE (Practice-First — start immediately, no word wall) -->
+      <section v-if="currentStep === 'exercises'" class="exercises-section fade-in">
+        <div v-if="lesson.id === 17 && isCompleted" class="completion-card fade-in">
+          <div class="completion-badge"><i class="pi pi-trophy"></i></div>
+          <h2>{{ $t('exercise.completion.title') }}</h2>
+          <p>{{ $t('lesson.successMessage') }}</p>
+          <div class="completion-actions">
+            <button class="btn btn-primary" @click="backToCourse">
+              {{ $t('lesson.backToCourse') }}
+            </button>
+            <button class="btn btn-outline" @click="resetLessonProgress">
+              {{ $t('lesson.resetLessonProgress') }}
+            </button>
+          </div>
+        </div>
+
+        <AIChatView v-else-if="lesson.id === 17" :lessonMode="true" />
+
+        <FlowSessionPlayer
+          v-else
+          ref="flowPlayerRef"
+          :lesson-id="lesson.id"
+          :lesson-word-ids="lessonWordIds"
+          :lesson-exercises="lessonExercises"
+          :has-next-lesson="Boolean(nextLesson)"
+          @open-cheatsheet="openCheatSheet"
+          @open-theory="goToStep('theory')"
+          @next-lesson="nextLesson && navigateLesson(nextLesson.id)"
+        />
+      </section>
+
+      <!-- STEP 2: CONSOLIDATION THEORY & GRAMMAR REVIEW (End of lesson) -->
       <section v-if="currentStep === 'theory'" class="theory-section fade-in">
         <div class="content-card">
           <div class="step-card-header">
-            <h2>{{ $t('flow.cycle.shortTheory') }}</h2>
-            <span class="step-hint">{{ $t('flow.briefTheoryHint') }}</span>
+            <h2>{{ $t('flow.stepReviewTheory') }}</h2>
+            <span class="step-hint">{{ $t('flow.reviewTheoryHint') }}</span>
           </div>
-
-          <div
-            v-if="briefTheoryHtml"
-            class="theory-text"
-            @click="onTheoryClick"
-            v-html="briefTheoryHtml"
-          ></div>
 
           <div v-if="lesson.content.keyPoints?.length" class="key-points">
             <h3>{{ $t('lesson.keyPoints') }}</h3>
@@ -480,6 +504,13 @@ function resetLessonProgress() {
               ></li>
             </ul>
           </div>
+
+          <div
+            v-if="briefTheoryHtml"
+            class="theory-text"
+            @click="onTheoryClick"
+            v-html="briefTheoryHtml"
+          ></div>
 
           <div v-if="previewExamples.length > 0" class="inline-examples-box">
             <h3>{{ $t('flow.quickExamples') }}</h3>
@@ -514,8 +545,17 @@ function resetLessonProgress() {
               @click="goToStep('exercises')"
               type="button"
             >
-              <i class="pi pi-play"></i>
-              <span>{{ $t('flow.startPractice') }}</span>
+              <i class="pi pi-bolt"></i>
+              <span>{{ $t('flow.summary.morePractice') }}</span>
+            </button>
+            <button
+              v-if="nextLesson"
+              class="btn btn-secondary btn-lg"
+              @click="navigateLesson(nextLesson.id)"
+              type="button"
+            >
+              <span>{{ $t('exercise.completion.nextLesson') }}</span>
+              <i class="pi pi-arrow-right"></i>
             </button>
           </div>
 
@@ -537,36 +577,6 @@ function resetLessonProgress() {
             ></div>
           </div>
         </div>
-      </section>
-
-      <!-- STEP 2: UNIFIED FLOW PRACTICE -->
-      <section v-if="currentStep === 'exercises'" class="exercises-section fade-in">
-        <div v-if="lesson.id === 17 && isCompleted" class="completion-card fade-in">
-          <div class="completion-badge"><i class="pi pi-trophy"></i></div>
-          <h2>{{ $t('exercise.completion.title') }}</h2>
-          <p>{{ $t('lesson.successMessage') }}</p>
-          <div class="completion-actions">
-            <button class="btn btn-primary" @click="backToCourse">
-              {{ $t('lesson.backToCourse') }}
-            </button>
-            <button class="btn btn-outline" @click="resetLessonProgress">
-              {{ $t('lesson.resetLessonProgress') }}
-            </button>
-          </div>
-        </div>
-
-        <AIChatView v-else-if="lesson.id === 17" :lessonMode="true" />
-
-        <FlowSessionPlayer
-          v-else
-          ref="flowPlayerRef"
-          :lesson-id="lesson.id"
-          :lesson-word-ids="lessonWordIds"
-          :lesson-exercises="lessonExercises"
-          :has-next-lesson="Boolean(nextLesson)"
-          @open-cheatsheet="openCheatSheet"
-          @next-lesson="nextLesson && navigateLesson(nextLesson.id)"
-        />
       </section>
     </main>
 
@@ -1573,6 +1583,8 @@ function resetLessonProgress() {
 .brief-theory-cta {
   display: flex;
   justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
   margin-top: 1.5rem;
 }
 

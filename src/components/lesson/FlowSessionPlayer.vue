@@ -33,6 +33,7 @@ export interface CheatSheetContext {
 
 const emit = defineEmits<{
   (e: "open-cheatsheet", ctx: CheatSheetContext): void;
+  (e: "open-theory"): void;
   (e: "next-lesson"): void;
   (e: "session-finished"): void;
 }>();
@@ -1320,6 +1321,14 @@ defineExpose({
         <button class="btn btn-primary btn-lg" type="button" @click="startNewSession">
           <i class="pi pi-bolt"></i>
           <span>{{ $t('flow.summary.morePractice') }}</span>
+        </button>
+        <button
+          class="btn btn-outline btn-lg"
+          type="button"
+          @click="emit('open-theory')"
+        >
+          <i class="pi pi-book"></i>
+          <span>{{ $t('flow.summary.reviewTheory') }}</span>
         </button>
         <button
           v-if="hasNextLesson"

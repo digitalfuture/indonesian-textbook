@@ -35,11 +35,9 @@ export function useLesson(lessonId: number | Ref<number> | ComputedRef<number>) 
 
   function getResumeStep(): LessonStep {
     const lp = progressStore.lessonProgress(id.value);
-    if (!lp) return "theory";
-    if (lp.isCompleted) return "exercises";
-    if (lp.currentStep === "exercises") return "exercises";
-    if (lp.completedExercises && lp.completedExercises.length > 0) return "exercises";
-    return "theory";
+    if (!lp) return "exercises";
+    if (lp.currentStep === "theory") return "theory";
+    return "exercises";
   }
 
   const currentStep = ref<LessonStep>(getResumeStep());

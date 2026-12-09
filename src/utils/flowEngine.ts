@@ -833,6 +833,30 @@ export function createRetryItem(
  * Builds a balanced 3-4 minute interleaved micro-session (~11-15 steps) strictly honoring
  * the natural acquisition sequence: Read -> Listen -> Build -> Write.
  */
+function isExerciseWordsReady(
+  ex: Exercise,
+  introducedIds: Set<number>,
+  getMemoryLevel: (wordId: number) => number,
+  vocabIndex: VocabIndex,
+  lessonKnownCount: number,
+): boolean {
+  const sentence = extractPrimaryStage2(ex);
+  const tokens = tokenizeSentence(sentence);
+  const matchedIds: number[] = [];
+
+  for (const tok of tokens) {
+    const matched = lookupTokenInIndex(tok, vocabIndex);
+    if (matched) matchedIds.push(matched.id);
+  }
+
+  if (matchedIds.length === 0) {
+    // Fallback for grammar-only items without dictionary tokens: unlock once user learned >= 3 lesson words
+    return lessonKnownCount + introducedIds.size >= 3;
+  }
+
+  return matchedIds.every((id) => getMemoryLevel(id) >= 1 || introducedIds.has(id));
+}
+
 export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
   const {
     lessonWordIds,
@@ -852,6 +876,7 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     .map((id) => byId.get(id))
     .filter((w): w is DictionaryWord => Boolean(w));
   const lessonWordSet = new Set(lessonWordIds);
+  const lessonKnownCount = lessonWords.filter((w) => getMemoryLevel(w.id) >= 1).length;
 
   let seq = 0;
 
@@ -889,7 +914,7 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     .sort((a, b) => getMemoryLevel(a.id) - getMemoryLevel(b.id))
     .slice(0, maxReviewWords);
 
-  // 3. Pick 3 contextual exercises from the lesson, prioritizing phrases whose words are most familiar
+  // 3. Prepare supported lesson exercises (drawn dynamically ONLY once all their words are known/introduced!)
   const supportedExercises = lessonExercises.filter(
     (e) =>
       e.type === "multipleChoice" ||
@@ -897,33 +922,20 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
       e.type === "fillBlank" ||
       e.type === "twoStage",
   );
-
-  const scoreExerciseReadiness = (ex: Exercise) => {
-    const m = measureSentenceMastery(
-      extractPrimaryStage2(ex),
-      allVocabulary,
-      getMemoryLevel,
-      vocabIndex,
-    );
-    return m.knownRatio * 10 + m.minLevel;
-  };
-
-  const uncompletedEx = supportedExercises
-    .filter((e) => !completedExerciseIds.includes(e.id))
-    .sort((a, b) => scoreExerciseReadiness(b) - scoreExerciseReadiness(a));
-  const completedEx = supportedExercises
-    .filter((e) => completedExerciseIds.includes(e.id))
-    .sort((a, b) => scoreExerciseReadiness(b) - scoreExerciseReadiness(a));
-
+  const orderedExercises = [
+    ...supportedExercises.filter((e) => !completedExerciseIds.includes(e.id)),
+    ...shuffle(supportedExercises.filter((e) => completedExerciseIds.includes(e.id))),
+  ];
   const targetExCount =
     focusWords.length === 0 ? Math.min(6, supportedExercises.length) : maxLessonExercises;
-  const pickedExercises = [...uncompletedEx, ...completedEx].slice(0, targetExCount);
+  const usedExerciseIds = new Set<number>();
+  let exercisesPickedCount = 0;
 
   // 4. Build interleaved flow honoring Meet (intro) -> Read -> Listen -> Build -> Write
   const newFocusWords = focusWords.filter((w) => getMemoryLevel(w.id) === 0);
   const existingFocusWords = focusWords.filter((w) => getMemoryLevel(w.id) > 0);
 
-  const reviewItems: FlowItem[] = reviewCandidates.map((word, idx) => {
+  const reviewQueue: FlowItem[] = reviewCandidates.map((word, idx) => {
     const lvl = getMemoryLevel(word.id);
     const kind: Exclude<FlowItemKind, "lesson_exercise"> =
       lvl <= 1
@@ -948,12 +960,30 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     );
   });
 
-  // Lesson phrase exercises are strictly clamped by real vocabulary mastery of their words!
-  const exerciseItems: FlowItem[] = pickedExercises.map((ex, idx) => {
-    const alreadyDone = completedExerciseIds.includes(ex.id);
-    const maxMode = maxAllowedExerciseMode(ex, allVocabulary, getMemoryLevel, vocabIndex);
+  const introducedSoFar = new Set<number>();
+  let reviewCursor = 0;
+
+  const pullReadyExercise = (): FlowItem | undefined => {
+    if (exercisesPickedCount >= targetExCount) return undefined;
+    const match = orderedExercises.find(
+      (ex) =>
+        !usedExerciseIds.has(ex.id) &&
+        isExerciseWordsReady(
+          ex,
+          introducedSoFar,
+          getMemoryLevel,
+          vocabIndex,
+          lessonKnownCount,
+        ),
+    );
+    if (!match) return undefined;
+    usedExerciseIds.add(match.id);
+    exercisesPickedCount += 1;
+
+    const alreadyDone = completedExerciseIds.includes(match.id);
+    const maxMode = maxAllowedExerciseMode(match, allVocabulary, getMemoryLevel, vocabIndex);
     const preferredMode: LessonExerciseMode =
-      idx === 0 && !alreadyDone
+      exercisesPickedCount === 1 && !alreadyDone
         ? "choice"
         : maxMode === "type" && alreadyDone
           ? "type"
@@ -961,7 +991,7 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
             ? "choice"
             : "build";
     return makeLessonExerciseItem(
-      ex,
+      match,
       preferredMode,
       "lesson_phrase",
       allVocabulary,
@@ -970,38 +1000,36 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
       ++seq,
       vocabIndex,
     );
-  });
+  };
 
-  // Build paired intro -> 2-3 step delayed recognition chunks for brand-new words
-  const interleavePool: FlowItem[] = [];
-  const maxMix = Math.max(reviewItems.length, exerciseItems.length);
-  for (let i = 0; i < maxMix; i++) {
-    if (reviewItems[i]) interleavePool.push(reviewItems[i]);
-    if (exerciseItems[i]) interleavePool.push(exerciseItems[i]);
-  }
-  let poolCursor = 0;
-  const pullInterleave = (): FlowItem | undefined => interleavePool[poolCursor++];
+  const pullReviewOrReadyExercise = (): FlowItem | undefined => {
+    if (reviewCursor < reviewQueue.length) {
+      return reviewQueue[reviewCursor++];
+    }
+    return pullReadyExercise();
+  };
 
   const timeline: FlowItem[] = [];
   const lateReinforce: FlowItem[] = [];
 
   // 4a. Brand-new words: introduce in gentle pairs (intro A, intro B -> check A, mix, check B)
-  // so the learner NEVER faces a blind quiz and recalls each new word after just 2-3 steps
+  // Exercises are pulled ONLY if all words in the phrase are already known or introduced above!
   for (let i = 0; i < newFocusWords.length; i += 2) {
     const pair = newFocusWords.slice(i, i + 2);
     for (const w of pair) {
       timeline.push(makeWordItem(w, "word_intro", "new", allVocabulary, getMemoryLevel, ++seq));
+      introducedSoFar.add(w.id);
     }
     pair.forEach((w, pIdx) => {
       timeline.push(
         makeWordItem(w, "word_recognize", "reinforce", allVocabulary, getMemoryLevel, ++seq),
       );
       if (pIdx === 0) {
-        const filler = pullInterleave();
+        const filler = pullReviewOrReadyExercise();
         if (filler) timeline.push(filler);
       }
     });
-    // Add one expanding-retrieval listening/recall check later in the session for the first word of the pair
+    // Add expanding-retrieval listening/recall check later in the session for the pair anchor
     const anchor = pair[0];
     if (anchor) {
       lateReinforce.push(
@@ -1022,7 +1050,7 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     const lvl = getMemoryLevel(word.id);
     if (lvl === 1) {
       timeline.push(makeWordItem(word, "word_listen", "reinforce", allVocabulary, getMemoryLevel, ++seq));
-      const filler = pullInterleave();
+      const filler = pullReviewOrReadyExercise();
       if (filler) timeline.push(filler);
       lateReinforce.push(
         makeWordItem(word, "word_recall", "reinforce", allVocabulary, getMemoryLevel, ++seq),
@@ -1039,7 +1067,7 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
           false,
         ),
       );
-      const filler = pullInterleave();
+      const filler = pullReviewOrReadyExercise();
       if (filler) timeline.push(filler);
     } else {
       timeline.push(
@@ -1052,16 +1080,40 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
           ++seq,
         ),
       );
-      const filler = pullInterleave();
+      const filler = pullReviewOrReadyExercise();
       if (filler) timeline.push(filler);
     }
   });
 
-  // 4c. Append remaining reviews/exercises interleaved with late reinforcement
-  const remainingPool = interleavePool.slice(poolCursor);
-  const maxTail = Math.max(lateReinforce.length, remainingPool.length);
+  // 4c. Append any remaining reviews & strictly-ready exercises interleaved with late reinforcement
+  const tailFillers: FlowItem[] = [];
+  while (reviewCursor < reviewQueue.length) {
+    tailFillers.push(reviewQueue[reviewCursor++]);
+  }
+  while (exercisesPickedCount < targetExCount) {
+    const readyEx = pullReadyExercise();
+    if (!readyEx) break;
+    tailFillers.push(readyEx);
+  }
+
+  // If no exercises were ready yet (very first steps of a new topic), add 1 extra listening step
+  // on the 2nd new word so the session still feels lively and complete
+  if (exercisesPickedCount === 0 && newFocusWords.length >= 2) {
+    lateReinforce.push(
+      makeWordItem(
+        newFocusWords[1],
+        "word_listen",
+        "reinforce",
+        allVocabulary,
+        getMemoryLevel,
+        ++seq,
+      ),
+    );
+  }
+
+  const maxTail = Math.max(lateReinforce.length, tailFillers.length);
   for (let i = 0; i < maxTail; i++) {
-    if (remainingPool[i]) timeline.push(remainingPool[i]);
+    if (tailFillers[i]) timeline.push(tailFillers[i]);
     if (lateReinforce[i]) timeline.push(lateReinforce[i]);
   }
 

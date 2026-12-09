@@ -18,10 +18,13 @@ const emit = defineEmits<{
 
 const steps = computed(() => {
   const list: { id: LessonStep; labelKey: string; badge?: string }[] = [
-    { id: "theory", labelKey: "lesson.stepShort.theory" },
     {
       id: "exercises",
       labelKey: "flow.stepPractice",
+    },
+    {
+      id: "theory",
+      labelKey: "flow.stepReviewTheory",
     },
   ];
 
