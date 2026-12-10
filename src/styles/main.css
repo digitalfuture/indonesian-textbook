@@ -154,6 +154,20 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Balanced desktop density for 125%-150% Windows/laptop DPI scaling
+   (e.g. 1920x1080 @ 150% = 1280x720 CSS viewport) so pages fit naturally at 100% browser zoom */
+@media (min-width: 769px) and (max-width: 1480px), (min-width: 769px) and (max-height: 840px) {
+  html {
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 769px) and (max-height: 700px) {
+  html {
+    font-size: 13px;
+  }
+}
+
 body {
   font-family: var(--font-sans);
   line-height: 1.6;
@@ -468,6 +482,12 @@ select.form-input {
   padding: 2rem;
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--border);
+}
+
+@media (min-width: 769px) and (max-height: 780px) {
+  .content-card {
+    padding: 1.35rem 1.65rem;
+  }
 }
 .content-card h2 {
   font-size: 1.4rem;

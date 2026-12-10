@@ -97,6 +97,12 @@ function toggleDrawer() {
   box-sizing: border-box;
 }
 
+@media (min-width: 769px) and (max-height: 820px) {
+  .app-main {
+    padding: 1rem 1rem 2rem;
+  }
+}
+
 @media (max-width: 768px) {
   .app-main {
     padding: 1.25rem 0.85rem 2.25rem;

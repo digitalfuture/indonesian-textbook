@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useTheme } from "../../composables/useTheme";
 import { useSound } from "../../composables/useSound";
@@ -11,7 +11,7 @@ import LanguageSwitcher from "./LanguageSwitcher.vue";
 import AuthButton from "./AuthButton.vue";
 import CountryFlag from "../common/CountryFlag.vue";
 
-defineProps<{
+const props = defineProps<{
   drawerVisible: boolean;
 }>();
 
@@ -43,8 +43,42 @@ const navItems = computed(() => {
   return items;
 });
 
+const isHidden = ref(false);
+const isScrolled = ref(false);
+let lastScrollY = 0;
+
+function onScroll() {
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
+  const delta = y - lastScrollY;
+  isScrolled.value = y > 12;
+
+  if (y <= 16 || props.drawerVisible) {
+    isHidden.value = false;
+  } else if (delta > 8 && y > 64) {
+    isHidden.value = true;
+  } else if (delta < -6) {
+    isHidden.value = false;
+  }
+
+  lastScrollY = Math.max(0, y);
+}
+
+watch(
+  () => [route.fullPath, props.drawerVisible],
+  () => {
+    isHidden.value = false;
+  },
+);
+
 onMounted(async () => {
+  lastScrollY = window.scrollY || 0;
+  isScrolled.value = lastScrollY > 12;
+  window.addEventListener("scroll", onScroll, { passive: true });
   await aiStore.initialize();
+});
+
+onUnmounted(() => {
+  window.removeEventListener("scroll", onScroll);
 });
 
 function isActive(item: { path: string; matchPrefix: string[] }): boolean {
@@ -63,7 +97,10 @@ function navigate(path: string) {
 </script>
 
 <template>
-  <header class="app-header">
+  <header
+    class="app-header"
+    :class="{ 'is-hidden': isHidden, 'is-scrolled': isScrolled }"
+  >
     <div class="header-inner">
       <div class="header-left">
         <button
@@ -154,6 +191,17 @@ function navigate(path: string) {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+  will-change: transform;
+}
+
+.app-header.is-scrolled {
+  box-shadow: var(--shadow-sm);
+}
+
+.app-header.is-hidden {
+  transform: translateY(-100%);
+  pointer-events: none;
 }
 
 .header-inner {

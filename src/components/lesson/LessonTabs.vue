@@ -146,6 +146,17 @@ function setStep(step: LessonStep) {
   color: #ffffff;
 }
 
+@media (min-width: 769px) and (max-height: 820px) {
+  .lesson-stepper {
+    margin-bottom: 0.9rem;
+    padding: 0.3rem;
+  }
+
+  .step-btn {
+    padding: 0.48rem 0.75rem;
+  }
+}
+
 @media (max-width: 640px) {
   .lesson-stepper {
     grid-template-columns: repeat(2, 1fr);
