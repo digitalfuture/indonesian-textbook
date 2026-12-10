@@ -14,6 +14,7 @@ import FlowSessionPlayer, {
   type CheatSheetContext,
 } from "../components/lesson/FlowSessionPlayer.vue";
 import type { DictionaryWord } from "../utils/types";
+import { cleanFlowTranslation } from "../utils/flowText";
 import AIChatView from "./AIChatView.vue";
 
 const route = useRoute();
@@ -478,6 +479,7 @@ function resetLessonProgress() {
           :lesson-id="lesson.id"
           :lesson-word-ids="lessonWordIds"
           :lesson-exercises="lessonExercises"
+          :lesson-key-points="lesson.content.keyPoints"
           :has-next-lesson="Boolean(nextLesson)"
           @open-cheatsheet="openCheatSheet"
           @open-theory="goToStep('theory')"
@@ -621,7 +623,7 @@ function resetLessonProgress() {
                 ></span>
               </span>
             </div>
-            <div class="cs-spot-translation">{{ word.translation }}</div>
+            <div class="cs-spot-translation">{{ cleanFlowTranslation(word.translation) }}</div>
             <div v-if="word.examples?.[0]" class="cs-spot-example">
               <span class="cs-ex-sent">{{ word.examples[0].sentence }}</span>
               <button
@@ -631,7 +633,7 @@ function resetLessonProgress() {
               >
                 🔊
               </button>
-              <span class="cs-ex-tr">— {{ word.examples[0].translation }}</span>
+              <span class="cs-ex-tr">— {{ cleanFlowTranslation(word.examples[0].translation) }}</span>
             </div>
           </div>
         </div>
@@ -718,7 +720,7 @@ function resetLessonProgress() {
                 <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
                 <strong class="cs-row-word">{{ word.word }}</strong>
                 <span v-if="word.pronunciation" class="cs-phon">{{ word.pronunciation }}</span>
-                <span class="cs-row-tr">— {{ word.translation }}</span>
+                <span class="cs-row-tr">— {{ cleanFlowTranslation(word.translation) }}</span>
               </div>
               <span class="cs-dots">
                 <span
@@ -745,7 +747,7 @@ function resetLessonProgress() {
                     <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
                     <strong class="cs-row-word">{{ word.word }}</strong>
                     <span v-if="word.pronunciation" class="cs-phon">{{ word.pronunciation }}</span>
-                    <span class="cs-row-tr">— {{ word.translation }}</span>
+                    <span class="cs-row-tr">— {{ cleanFlowTranslation(word.translation) }}</span>
                   </div>
                   <span class="cs-dots">
                     <span
@@ -771,7 +773,7 @@ function resetLessonProgress() {
                     <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
                     <strong class="cs-row-word">{{ word.word }}</strong>
                     <span v-if="word.pronunciation" class="cs-phon">{{ word.pronunciation }}</span>
-                    <span class="cs-row-tr">— {{ word.translation }}</span>
+                    <span class="cs-row-tr">— {{ cleanFlowTranslation(word.translation) }}</span>
                   </div>
                   <span class="cs-dots">
                     <span

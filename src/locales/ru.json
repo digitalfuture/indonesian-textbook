@@ -523,6 +523,7 @@
   "flow.summary.wordsPracticed": "Слова в этой сессии",
   "flow.summary.morePractice": "Ещё 3 минуты практики",
   "flow.summary.reviewTheory": "Закрепить теорию",
+  "flow.summary.movingToNextLesson": "Все слова урока пройдены — переходим к следующему уроку",
   "flow.briefTheoryHint": "30 секунд — слова запомнятся сами в практике",
   "flow.reviewTheoryHint": "Закрепляем правила и примеры после практики",
   "flow.sessionDurationHint": "Микросессия ~3–4 мин · слова усваиваются в потоке",

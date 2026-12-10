@@ -6,6 +6,7 @@ import { useVocabulary } from "../../composables/useVocabulary";
 import { useSpeech } from "../../composables/useSpeech";
 import { useSound } from "../../composables/useSound";
 import { evaluateTextAnswer } from "../../utils/textMatch";
+import { cleanFlowTranslation, findMatchingGrammarRule } from "../../utils/flowText";
 import {
   buildFlowSession,
   adaptFlowItem,
@@ -22,6 +23,7 @@ const props = defineProps<{
   lessonId: number;
   lessonWordIds: number[];
   lessonExercises: Exercise[];
+  lessonKeyPoints?: string[];
   hasNextLesson: boolean;
 }>();
 
@@ -65,6 +67,8 @@ const flowZone = ref<FlowZone>("balanced");
 const touchedWordIds = ref<number[]>([]);
 const justMasteredIds = ref<number[]>([]);
 const retryCounts = new Map<string, number>();
+const ruleShownCounts = new Map<string, number>();
+const activeGrammarTip = ref<string | null>(null);
 
 const HINT_ONBOARDING_KEY = "flow_word_hint_onboarding_v1";
 const hintOnboardingSeen = ref(
@@ -236,10 +240,55 @@ const hintText = computed(() => {
     .join(" ");
 });
 
+const shouldAdvanceToNextLesson = computed(() => {
+  if (!props.hasNextLesson) return false;
+  if (props.lessonWordIds.length === 0) return true;
+  return lessonMemorySummary.value.unseen === 0;
+});
+
+function continueFlow() {
+  if (shouldAdvanceToNextLesson.value) {
+    emit("next-lesson");
+  } else {
+    startNewSession();
+  }
+}
+
+function resolveGrammarTipForItem(item: FlowItem, maxRepeats = 3): string | null {
+  const keyPoints = props.lessonKeyPoints || [];
+  if (item.kind === "lesson_exercise" && item.exercise?.explanation) {
+    return cleanFlowTranslation(item.exercise.explanation);
+  }
+  if (keyPoints.length === 0) return null;
+
+  const terms: string[] = [];
+  if (item.word) {
+    // Don't clutter mastered words with beginner grammar tips
+    if (progressStore.getWordMemoryLevel(item.word.id) >= 4) return null;
+    terms.push(item.word.word);
+    if (item.word.examples?.[0]?.sentence) {
+      terms.push(item.word.examples[0].sentence);
+    }
+  }
+  if (item.cloze?.fullSentence) {
+    terms.push(item.cloze.fullSentence);
+  }
+
+  const rule = findMatchingGrammarRule(terms, keyPoints);
+  if (!rule) return null;
+
+  const seenCount = ruleShownCounts.get(rule) || 0;
+  if (seenCount >= maxRepeats) return null;
+  ruleShownCounts.set(rule, seenCount + 1);
+  return rule;
+}
+
 function prepareStepInputs() {
   const item = currentItem.value;
   clozeInputRefs.value = [];
   builtTokenIndices.value = [];
+  activeGrammarTip.value =
+    item && item.kind === "word_intro" ? resolveGrammarTipForItem(item) : null;
   if (item?.kind === "word_cloze" && item.cloze) {
     clozeAnswers.value = Array.from({ length: item.cloze.blankCount }, () => "");
     clozeResults.value = [];
@@ -306,6 +355,7 @@ function onStepShown() {
 watch(
   () => [props.lessonId, langStore.targetLang],
   () => {
+    ruleShownCounts.clear();
     startNewSession();
   },
   { immediate: true },
@@ -356,6 +406,7 @@ function finishAnswer(
   isTypoAccepted.value = typoAccepted;
   totalAttempts.value += 1;
   if (correct) correctCount.value += 1;
+  activeGrammarTip.value = resolveGrammarTipForItem(item);
 
   // Live Flow Channel regulation (target ~80-85% sweet spot between boredom & frustration)
   recentOutcomes.value.push(correct);
@@ -571,7 +622,14 @@ function nextStep() {
 }
 
 function onKeyDown(e: KeyboardEvent) {
-  if (sessionDone.value || !currentItem.value) return;
+  if (sessionDone.value) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      continueFlow();
+    }
+    return;
+  }
+  if (!currentItem.value) return;
   if (isIntroItem.value && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
     continueFromIntro();
@@ -773,7 +831,7 @@ defineExpose({
           </div>
 
           <div class="intro-translation-card">
-            {{ currentItem.word.translation }}
+            {{ cleanFlowTranslation(currentItem.word.translation) }}
           </div>
 
           <div v-if="currentItem.word.examples?.[0]" class="intro-example-box">
@@ -787,7 +845,14 @@ defineExpose({
                 🔊
               </button>
             </div>
-            <div class="intro-ex-translation">{{ currentItem.word.examples[0].translation }}</div>
+            <div class="intro-ex-translation">
+              {{ cleanFlowTranslation(currentItem.word.examples[0].translation) }}
+            </div>
+          </div>
+
+          <div v-if="activeGrammarTip" class="inline-rule-note">
+            <i class="pi pi-lightbulb"></i>
+            <span>{{ activeGrammarTip }}</span>
           </div>
         </template>
 
@@ -834,7 +899,7 @@ defineExpose({
         <!-- 2. Word Recall (native -> target) -->
         <template v-else-if="currentItem.kind === 'word_recall' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.recall') }}</p>
-          <h2 class="flow-big-word">{{ currentItem.word.translation }}</h2>
+          <h2 class="flow-big-word">{{ cleanFlowTranslation(currentItem.word.translation) }}</h2>
         </template>
 
         <!-- 3. Word Listen (audio -> native) -->
@@ -935,7 +1000,7 @@ defineExpose({
         <!-- 5. Word Type (native -> type target fallback) -->
         <template v-else-if="currentItem.kind === 'word_type' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.type') }}</p>
-          <h2 class="flow-big-word">{{ currentItem.word.translation }}</h2>
+          <h2 class="flow-big-word">{{ cleanFlowTranslation(currentItem.word.translation) }}</h2>
         </template>
 
         <!-- 6. Lesson Phrase / Grammar Exercise -->
@@ -1228,7 +1293,7 @@ defineExpose({
             >
               🔊
             </button>
-            <span class="fb-ex-tr">— {{ currentItem.cloze.translation }}</span>
+            <span class="fb-ex-tr">— {{ cleanFlowTranslation(currentItem.cloze.translation) }}</span>
           </p>
 
           <p v-else-if="currentItem.word?.examples?.[0]" class="fb-example">
@@ -1240,11 +1305,14 @@ defineExpose({
             >
               🔊
             </button>
-            <span class="fb-ex-tr">— {{ currentItem.word.examples[0].translation }}</span>
+            <span class="fb-ex-tr">
+              — {{ cleanFlowTranslation(currentItem.word.examples[0].translation) }}
+            </span>
           </p>
 
-          <p v-else-if="currentItem.exercise?.explanation" class="fb-explanation">
-            {{ currentItem.exercise.explanation }}
+          <p v-if="activeGrammarTip" class="fb-rule-note">
+            <i class="pi pi-lightbulb"></i>
+            <span>{{ activeGrammarTip }}</span>
           </p>
         </div>
 
@@ -1303,7 +1371,7 @@ defineExpose({
             <div class="pw-left">
               <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
               <strong class="pw-word">{{ word.word }}</strong>
-              <span class="pw-tr">— {{ word.translation }}</span>
+              <span class="pw-tr">— {{ cleanFlowTranslation(word.translation) }}</span>
             </div>
             <div class="pw-right">
               <span class="pw-stage" :class="progressStore.getWordMemoryStage(word.id)">
@@ -1322,29 +1390,19 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Actions -->
+      <!-- Single seamless forward action (no choice friction) -->
       <div class="summary-actions">
-        <button class="btn btn-primary btn-lg" type="button" @click="startNewSession">
-          <i class="pi pi-bolt"></i>
-          <span>{{ $t('flow.summary.morePractice') }}</span>
-        </button>
         <button
-          class="btn btn-outline btn-lg"
+          class="btn btn-primary btn-lg flow-continue-btn"
           type="button"
-          @click="emit('open-theory')"
+          @click="continueFlow"
         >
-          <i class="pi pi-book"></i>
-          <span>{{ $t('flow.summary.reviewTheory') }}</span>
-        </button>
-        <button
-          v-if="hasNextLesson"
-          class="btn btn-secondary btn-lg"
-          type="button"
-          @click="emit('next-lesson')"
-        >
-          <span>{{ $t('exercise.completion.nextLesson') }}</span>
+          <span>{{ $t('flow.next') }}</span>
           <i class="pi pi-arrow-right"></i>
         </button>
+        <p v-if="shouldAdvanceToNextLesson" class="summary-next-hint">
+          {{ $t('flow.summary.movingToNextLesson') }}
+        </p>
       </div>
     </div>
   </div>
@@ -1616,6 +1674,45 @@ defineExpose({
 .intro-ex-translation {
   font-size: 0.88rem;
   color: var(--muted);
+}
+
+.inline-rule-note {
+  margin: 0.75rem auto 0;
+  max-width: 520px;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.48rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--text-h);
+  font-size: 0.83rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.inline-rule-note i {
+  color: var(--warning);
+  margin-top: 0.14rem;
+  flex-shrink: 0;
+}
+
+.fb-rule-note {
+  margin: 0.3rem 0 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--text);
+  line-height: 1.4;
+  padding-top: 0.3rem;
+  border-top: 1px dashed var(--border);
+}
+
+.fb-rule-note i {
+  color: var(--warning);
+  margin-top: 0.14rem;
+  flex-shrink: 0;
 }
 
 .intro-actions {
@@ -2240,9 +2337,23 @@ defineExpose({
 
 .summary-actions {
   display: flex;
-  gap: 0.75rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.flow-continue-btn {
+  min-width: 220px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.summary-next-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
 }
 
 .audio-btn-inline {

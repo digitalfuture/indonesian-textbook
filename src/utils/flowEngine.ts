@@ -1,4 +1,5 @@
 import type { DictionaryWord, Exercise } from "./types";
+import { cleanFlowTranslation } from "./flowText";
 
 export type FlowItemKind =
   | "word_intro" // Stage 0 (Meet): 2-second micro-card introducing a brand-new word (no blind quiz)
@@ -386,7 +387,7 @@ function buildClozePayload(
 
   return {
     fullSentence: chosen.ex.sentence,
-    translation: chosen.ex.translation,
+    translation: cleanFlowTranslation(chosen.ex.translation),
     segments,
     blankCount: spans.length,
     blankWordIds: spans.map((s) => s.wordId),
@@ -399,13 +400,15 @@ function pickDistractors(
   field: "word" | "translation",
   count = 3,
 ): string[] {
-  const targetVal = target[field].trim().toLowerCase();
+  const formatVal = (w: DictionaryWord) =>
+    field === "translation" ? cleanFlowTranslation(w.translation) : w.word.trim();
+  const targetVal = formatVal(target).toLowerCase();
   const sameCategory = shuffle(
     pool.filter(
       (w) =>
         w.id !== target.id &&
         w.category === target.category &&
-        w[field].trim().toLowerCase() !== targetVal,
+        formatVal(w).toLowerCase() !== targetVal,
     ),
   );
   const others = shuffle(
@@ -413,14 +416,14 @@ function pickDistractors(
       (w) =>
         w.id !== target.id &&
         w.category !== target.category &&
-        w[field].trim().toLowerCase() !== targetVal,
+        formatVal(w).toLowerCase() !== targetVal,
     ),
   );
 
   const chosen: string[] = [];
   const seen = new Set<string>([targetVal]);
   for (const w of [...sameCategory, ...others]) {
-    const val = w[field].trim();
+    const val = formatVal(w);
     const norm = val.toLowerCase();
     if (!val || seen.has(norm)) continue;
     seen.add(norm);
@@ -452,7 +455,7 @@ function makeWordItem(
       kind: "word_intro",
       source,
       word,
-      correctOption: word.translation,
+      correctOption: cleanFlowTranslation(word.translation),
     };
   }
 
@@ -491,7 +494,8 @@ function makeWordItem(
 
   const field = safeKind === "word_recall" ? "word" : "translation";
   const distractors = pickDistractors(word, pool, field, 3);
-  const correctOption = word[field];
+  const correctOption =
+    field === "translation" ? cleanFlowTranslation(word.translation) : word.word;
   return {
     uid,
     kind: safeKind,
