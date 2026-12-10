@@ -5,7 +5,12 @@ import { useLanguageStore } from "../../stores/language";
 import { useVocabulary } from "../../composables/useVocabulary";
 import { useSpeech } from "../../composables/useSpeech";
 import { useSound } from "../../composables/useSound";
-import { evaluateTextAnswer } from "../../utils/textMatch";
+import {
+  evaluateTrafficLightText,
+  evaluateTrafficLightBuild,
+  type CharHighlightPart,
+  type BuildNearMissKind,
+} from "../../utils/textMatch";
 import {
   cleanFlowTranslation,
   findMatchingGrammarRule,
@@ -61,6 +66,12 @@ const typedAnswer = ref("");
 const clozeAnswers = ref<string[]>([]);
 const clozeResults = ref<Array<{ isCorrect: boolean; isTypoAccepted: boolean }>>([]);
 const builtTokenIndices = ref<number[]>([]);
+const yellowUsedOnStep = ref(false);
+const textYellowParts = ref<CharHighlightPart[] | null>(null);
+const clozeYellowParts = ref<Array<CharHighlightPart[] | null>>([]);
+const clozeYellowStates = ref<Array<"green" | "yellow" | "none">>([]);
+const buildYellowPositions = ref<number[]>([]);
+const buildYellowKind = ref<BuildNearMissKind | null>(null);
 const showHint = ref(false);
 const sessionDone = ref(false);
 
@@ -362,10 +373,20 @@ function resolveGrammarTipForItem(item: FlowItem, maxRepeats = 3): string | null
   return null;
 }
 
+function clearYellowVisuals() {
+  textYellowParts.value = null;
+  clozeYellowParts.value = [];
+  clozeYellowStates.value = [];
+  buildYellowPositions.value = [];
+  buildYellowKind.value = null;
+}
+
 function prepareStepInputs() {
   const item = currentItem.value;
   clozeInputRefs.value = [];
   builtTokenIndices.value = [];
+  yellowUsedOnStep.value = false;
+  clearYellowVisuals();
   activeGrammarTip.value =
     item && item.kind === "word_intro" ? resolveGrammarTipForItem(item) : null;
   if (item?.kind === "word_cloze" && item.cloze) {
@@ -497,7 +518,7 @@ function finishAnswer(
   if (recentOutcomes.value.length > 4) {
     recentOutcomes.value.shift();
   }
-  if (correct && !showHint.value) {
+  if (correct && !showHint.value && !yellowUsedOnStep.value) {
     cleanStreak.value += 1;
   } else {
     cleanStreak.value = 0;
@@ -584,11 +605,15 @@ function chooseOption(option: string) {
 
 function addBuildToken(tokenIdx: number) {
   if (answered.value || builtTokenIndices.value.includes(tokenIdx)) return;
+  buildYellowPositions.value = [];
+  buildYellowKind.value = null;
   builtTokenIndices.value.push(tokenIdx);
 }
 
 function removeBuildToken(pos: number) {
   if (answered.value) return;
+  buildYellowPositions.value = [];
+  buildYellowKind.value = null;
   builtTokenIndices.value.splice(pos, 1);
 }
 
@@ -596,8 +621,23 @@ function submitBuild() {
   const item = currentItem.value;
   if (answered.value || !item?.exercise || builtTokenIndices.value.length === 0) return;
   const rawExpected = item.exercise.stage2Answer || expectedAnswerText.value;
-  const evalRes = evaluateTextAnswer(builtSentenceText.value, rawExpected);
-  finishAnswer(evalRes.isCorrect, evalRes.isTypoAccepted);
+  const tokens = item.buildTokens || [];
+  const selectedWords = builtTokenIndices.value.map((idx) => tokens[idx] || "");
+  const res = evaluateTrafficLightBuild(selectedWords, rawExpected);
+
+  if (res.status === "green") {
+    clearYellowVisuals();
+    finishAnswer(true, false);
+    return;
+  }
+  if (res.status === "yellow" && !yellowUsedOnStep.value) {
+    yellowUsedOnStep.value = true;
+    buildYellowPositions.value = res.yellowPositions;
+    buildYellowKind.value = res.nearMissKind || "wrong_token";
+    return;
+  }
+  clearYellowVisuals();
+  finishAnswer(false, false);
 }
 
 function submitText() {
@@ -611,8 +651,20 @@ function submitText() {
     ? rawExpected.join(" | ")
     : rawExpected;
 
-  const evalRes = evaluateTextAnswer(typedAnswer.value, expectedStr);
-  finishAnswer(evalRes.isCorrect, evalRes.isTypoAccepted);
+  const res = evaluateTrafficLightText(typedAnswer.value, expectedStr);
+  if (res.status === "green") {
+    clearYellowVisuals();
+    finishAnswer(true, false);
+    return;
+  }
+  if (res.status === "yellow" && !yellowUsedOnStep.value) {
+    yellowUsedOnStep.value = true;
+    textYellowParts.value = res.parts || null;
+    nextTick(() => inputRef.value?.focus());
+    return;
+  }
+  clearYellowVisuals();
+  finishAnswer(false, false);
 }
 
 function submitCloze() {
@@ -620,27 +672,59 @@ function submitCloze() {
   if (answered.value || !item?.cloze || !allClozeFilled.value) return;
 
   const blanks = item.cloze.segments.filter((s) => s.type === "blank");
-  const results: Array<{ isCorrect: boolean; isTypoAccepted: boolean }> = [];
-  const perWordResults: Array<{ wordId: number; correct: boolean }> = [];
-  let allOk = true;
-  let anyTypo = false;
-
-  blanks.forEach((seg, idx) => {
+  const evals = blanks.map((seg, idx) => {
     const userVal = clozeAnswers.value[idx] || "";
     const expectedStr = (
       seg.acceptedAnswers && seg.acceptedAnswers.length > 0 ? seg.acceptedAnswers : [seg.text]
     ).join(" | ");
-    const evalRes = evaluateTextAnswer(userVal, expectedStr);
-    results.push({ isCorrect: evalRes.isCorrect, isTypoAccepted: evalRes.isTypoAccepted });
-    if (!evalRes.isCorrect) allOk = false;
-    if (evalRes.isTypoAccepted) anyTypo = true;
-    if (typeof seg.wordId === "number") {
-      perWordResults.push({ wordId: seg.wordId, correct: evalRes.isCorrect });
-    }
+    return {
+      seg,
+      res: evaluateTrafficLightText(userVal, expectedStr),
+    };
   });
 
+  const allGreen = evals.every((e) => e.res.status === "green");
+  if (allGreen) {
+    const perWordResults = evals
+      .filter((e) => typeof e.seg.wordId === "number")
+      .map((e) => ({ wordId: e.seg.wordId as number, correct: true }));
+    clozeResults.value = evals.map(() => ({ isCorrect: true, isTypoAccepted: false }));
+    clearYellowVisuals();
+    finishAnswer(true, false, perWordResults);
+    return;
+  }
+
+  const canOfferYellow =
+    !yellowUsedOnStep.value &&
+    evals.every((e) => e.res.status === "green" || e.res.status === "yellow") &&
+    evals.some((e) => e.res.status === "yellow");
+
+  if (canOfferYellow) {
+    yellowUsedOnStep.value = true;
+    clozeYellowStates.value = evals.map((e) =>
+      e.res.status === "green" ? "green" : "yellow",
+    );
+    clozeYellowParts.value = evals.map((e) => e.res.parts || null);
+    const firstYellowIdx = evals.findIndex((e) => e.res.status === "yellow");
+    if (firstYellowIdx >= 0) {
+      nextTick(() => clozeInputRefs.value[firstYellowIdx]?.focus());
+    }
+    return;
+  }
+
+  const results = evals.map((e) => ({
+    isCorrect: e.res.status === "green",
+    isTypoAccepted: false,
+  }));
+  const perWordResults = evals
+    .filter((e) => typeof e.seg.wordId === "number")
+    .map((e) => ({
+      wordId: e.seg.wordId as number,
+      correct: e.res.status === "green",
+    }));
   clozeResults.value = results;
-  finishAnswer(allOk, allOk && anyTypo, perWordResults);
+  clearYellowVisuals();
+  finishAnswer(false, false, perWordResults);
 }
 
 function skipAsDontKnow() {
@@ -1064,7 +1148,10 @@ defineExpose({
                   type="text"
                   class="cloze-inline-input"
                   :class="{
-                    correct: answered && clozeResults[seg.blankIndex ?? 0]?.isCorrect,
+                    correct:
+                      (answered && clozeResults[seg.blankIndex ?? 0]?.isCorrect) ||
+                      (!answered && clozeYellowStates[seg.blankIndex ?? 0] === 'green'),
+                    yellow: !answered && clozeYellowStates[seg.blankIndex ?? 0] === 'yellow',
                     wrong:
                       answered &&
                       clozeResults[seg.blankIndex ?? 0] &&
@@ -1097,6 +1184,28 @@ defineExpose({
             </template>
           </div>
           <p class="cloze-translation">{{ currentItem.cloze.translation }}</p>
+
+          <!-- Yellow Traffic-Light Nudge for single-letter typo in cloze -->
+          <div
+            v-if="!answered && clozeYellowParts.some((p) => p && p.length > 0)"
+            class="yellow-nudge"
+          >
+            <span class="yn-dot" aria-hidden="true"></span>
+            <span class="yn-label">{{ $t('flow.yellow.typo') }}</span>
+            <span class="yn-words">
+              <span
+                v-for="(parts, pIdx) in clozeYellowParts"
+                :key="pIdx"
+                v-show="parts && parts.length > 0"
+                class="yn-word-chip"
+              >
+                <template v-for="(part, cIdx) in parts || []" :key="cIdx">
+                  <mark v-if="part.highlight" class="char-yellow">{{ part.text }}</mark>
+                  <span v-else>{{ part.text }}</span>
+                </template>
+              </span>
+            </span>
+          </div>
         </template>
 
         <!-- 5. Word Type (native -> type target fallback) -->
@@ -1169,6 +1278,7 @@ defineExpose({
           class="build-dropzone"
           :class="{
             correct: answered && isCorrect,
+            yellow: !answered && Boolean(buildYellowKind),
             wrong: answered && !isCorrect,
           }"
         >
@@ -1179,12 +1289,26 @@ defineExpose({
             v-for="(tokIdx, pos) in builtTokenIndices"
             :key="`${tokIdx}_${pos}`"
             class="build-chip selected"
+            :class="{ yellow: !answered && buildYellowPositions.includes(pos) }"
             :disabled="answered"
             type="button"
             @click="removeBuildToken(pos)"
           >
             {{ currentItem.buildTokens[tokIdx] }}
           </button>
+        </div>
+
+        <div v-if="!answered && buildYellowKind" class="yellow-nudge">
+          <span class="yn-dot" aria-hidden="true"></span>
+          <span class="yn-label">
+            {{
+              buildYellowKind === 'reorder'
+                ? $t('flow.yellow.reorder')
+                : buildYellowKind === 'missing_or_extra'
+                  ? $t('flow.yellow.missingWord')
+                  : $t('flow.yellow.wrongWord')
+            }}
+          </span>
         </div>
 
         <div class="build-bank">
@@ -1316,6 +1440,7 @@ defineExpose({
             v-model="typedAnswer"
             type="text"
             class="form-input flow-text-input"
+            :class="{ yellow: !answered && Boolean(textYellowParts) }"
             :disabled="answered"
             :placeholder="$t('flow.typePlaceholder')"
             autocomplete="off"
@@ -1331,6 +1456,17 @@ defineExpose({
           >
             {{ $t('exercise.check') }}
           </button>
+        </div>
+
+        <div v-if="!answered && textYellowParts" class="yellow-nudge">
+          <span class="yn-dot" aria-hidden="true"></span>
+          <span class="yn-label">{{ $t('flow.yellow.typo') }}</span>
+          <span class="yn-word-chip">
+            <template v-for="(part, cIdx) in textYellowParts" :key="cIdx">
+              <mark v-if="part.highlight" class="char-yellow">{{ part.text }}</mark>
+              <span v-else>{{ part.text }}</span>
+            </template>
+          </span>
         </div>
 
         <div v-if="!answered" class="flow-input-helpers">
@@ -1919,6 +2055,77 @@ defineExpose({
   border-color: var(--option-correct-border);
   background: var(--option-correct-bg);
   color: var(--success);
+}
+
+.cloze-inline-input.yellow,
+.flow-text-input.yellow {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+
+.build-dropzone.yellow {
+  border-style: solid;
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.build-chip.selected.yellow {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning);
+  box-shadow: 0 0 0 2px var(--warning-soft);
+}
+
+.yellow-nudge {
+  margin: 0.55rem auto 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.42rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+  color: var(--text-h);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.yn-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--warning);
+  flex-shrink: 0;
+}
+
+.yn-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.yn-word-chip {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-h);
+}
+
+.char-yellow {
+  background: var(--warning);
+  color: #0f172a;
+  padding: 0 0.18rem;
+  border-radius: 4px;
+  font-weight: 800;
 }
 
 .cloze-inline-input.wrong {
