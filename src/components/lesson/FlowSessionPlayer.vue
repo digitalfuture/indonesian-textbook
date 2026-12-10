@@ -334,21 +334,11 @@ function resolveGrammarTipForItem(item: FlowItem, maxRepeats = 3): string | null
     if (morph) return morph;
   }
 
-  // 2. Check lesson-specific grammar rules (keyPoints)
-  if (keyPoints.length > 0) {
-    const terms: string[] = [];
-    if (item.word) {
-      if (progressStore.getWordMemoryLevel(item.word.id) >= 4) return null;
-      terms.push(item.word.word);
-      if (item.word.examples?.[0]?.sentence) {
-        terms.push(item.word.examples[0].sentence);
-      }
-    }
-    if (item.cloze?.fullSentence) {
-      terms.push(item.cloze.fullSentence);
-    }
+  // 2. Check lesson-specific grammar rules (keyPoints) strictly against the active focus word
+  if (keyPoints.length > 0 && item.word) {
+    if (progressStore.getWordMemoryLevel(item.word.id) >= 4) return null;
 
-    const rule = findMatchingGrammarRule(terms, keyPoints);
+    const rule = findMatchingGrammarRule([item.word.word], keyPoints);
     if (rule) {
       const seenCount = ruleShownCounts.get(rule) || 0;
       if (seenCount < maxRepeats) {
