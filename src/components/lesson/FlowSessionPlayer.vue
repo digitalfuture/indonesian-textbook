@@ -851,7 +851,7 @@ defineExpose({
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
             >
-              🐢
+              <span class="turtle-circle-glyph">🐢</span>
             </button>
           </div>
           <div v-if="currentItem.word.pronunciation" class="flow-phonetic">
@@ -919,7 +919,7 @@ defineExpose({
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
             >
-              🐢
+              <span class="turtle-circle-glyph">🐢</span>
             </button>
           </div>
           <div v-if="currentItem.word.pronunciation" class="flow-phonetic">
@@ -1997,6 +1997,12 @@ defineExpose({
   font-size: 1.55rem;
 }
 
+.turtle-circle-glyph {
+  display: inline-block;
+  line-height: 1;
+  transform: translateY(-0.14em);
+}
+
 .audio-circle-btn:hover {
   border-color: var(--primary);
   transform: scale(1.06);
@@ -2008,7 +2014,7 @@ defineExpose({
   justify-content: center;
   font-size: 1.35rem;
   line-height: 1;
-  transform: translateY(-1px);
+  transform: translateY(-0.12em);
 }
 
 .flow-listen-controls {
