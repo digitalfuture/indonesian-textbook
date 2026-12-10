@@ -2003,8 +2003,12 @@ defineExpose({
 }
 
 .turtle-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 1.35rem;
   line-height: 1;
+  transform: translateY(-1px);
 }
 
 .flow-listen-controls {
@@ -2018,17 +2022,27 @@ defineExpose({
 .listen-primary-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  padding: 0.8rem 1.4rem;
+  height: 44px;
+  padding: 0 1.4rem;
   border-radius: 999px;
   border: none;
   background: var(--primary-solid);
   color: var(--primary-on-solid);
   font-size: 1rem;
   font-weight: 700;
+  line-height: 1;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(79, 70, 229, 0.32);
   transition: transform 0.15s ease;
+}
+
+.listen-primary-btn i {
+  display: inline-flex;
+  align-items: center;
+  font-size: 1.05rem;
+  line-height: 1;
 }
 
 .listen-primary-btn:hover {
@@ -2038,15 +2052,24 @@ defineExpose({
 .listen-slow-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.45rem;
-  padding: 0.65rem 1.05rem;
+  height: 44px;
+  padding: 0 1.15rem;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   color: var(--text-h);
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.listen-slow-btn:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
 }
 
 .flow-listen-reveal {
