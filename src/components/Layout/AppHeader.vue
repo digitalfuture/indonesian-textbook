@@ -83,11 +83,17 @@ watch(
   },
 );
 
+function onProgrammaticScroll() {
+  // Ignore smooth programmatic card alignment scrolls so sticky header never covers the active card
+  lastLayoutShrinkAt = performance.now() + 450;
+}
+
 onMounted(async () => {
   lastScrollY = window.scrollY || 0;
   lastDocHeight = document.documentElement.scrollHeight;
   isScrolled.value = lastScrollY > 12;
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("app:programmatic-scroll", onProgrammaticScroll);
   if (typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver(() => {
       const h = document.documentElement.scrollHeight;
@@ -103,6 +109,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener("scroll", onScroll);
+  window.removeEventListener("app:programmatic-scroll", onProgrammaticScroll);
   resizeObserver?.disconnect();
   resizeObserver = null;
 });

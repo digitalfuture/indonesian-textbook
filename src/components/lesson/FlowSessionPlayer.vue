@@ -121,6 +121,7 @@ const showHintOnboarding = computed(
   () => !hintOnboardingSeen.value && stepHasHintableWords.value,
 );
 
+const playerRootRef = ref<HTMLElement | null>(null);
 const inputRef = ref<HTMLInputElement | null>(null);
 const clozeInputRefs = ref<(HTMLInputElement | null)[]>([]);
 
@@ -250,11 +251,26 @@ const shouldAdvanceToNextLesson = computed(() => {
   return lessonMemorySummary.value.unseen === 0;
 });
 
+function scrollToCardTop() {
+  nextTick(() => {
+    const el = playerRootRef.value;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    // Bring card cleanly into viewport whenever top is scrolled past or bottom is clipped
+    if (rect.top < 10 || rect.bottom > window.innerHeight - 10) {
+      const targetY = Math.max(0, window.scrollY + rect.top - 12);
+      window.dispatchEvent(new CustomEvent("app:programmatic-scroll"));
+      window.scrollTo({ top: targetY, behavior: "smooth" });
+    }
+  });
+}
+
 function continueFlow() {
   if (shouldAdvanceToNextLesson.value) {
     emit("next-lesson");
   } else {
     startNewSession();
+    scrollToCardTop();
   }
 }
 
@@ -598,10 +614,12 @@ function continueFromIntro() {
     currentIndex.value += 1;
     prepareStepInputs();
     nextTick(onStepShown);
+    scrollToCardTop();
   } else {
     sessionDone.value = true;
     progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
     emit("session-finished");
+    scrollToCardTop();
   }
 }
 
@@ -618,10 +636,12 @@ function nextStep() {
     currentIndex.value += 1;
     prepareStepInputs();
     nextTick(onStepShown);
+    scrollToCardTop();
   } else {
     sessionDone.value = true;
     progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
     emit("session-finished");
+    scrollToCardTop();
   }
 }
 
@@ -760,7 +780,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flow-player">
+  <div ref="playerRootRef" class="flow-player">
     <!-- Active Flow Session -->
     <div v-if="!sessionDone && currentItem" class="flow-card content-card fade-in">
       <!-- Top Progress & Cheat-Sheet Bar -->
@@ -1464,7 +1484,7 @@ defineExpose({
 .flow-card {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
   overflow: visible;
 }
 
@@ -1680,14 +1700,14 @@ defineExpose({
 }
 
 .intro-translation-card {
-  margin: 1rem auto 0;
+  margin: 0.75rem auto 0;
   display: inline-block;
-  padding: 0.65rem 1.3rem;
+  padding: 0.55rem 1.2rem;
   border-radius: var(--radius-md);
   background: var(--primary-soft);
   border: 1.5px solid rgba(99, 102, 241, 0.35);
   color: var(--text-h);
-  font-size: 1.18rem;
+  font-size: 1.15rem;
   font-weight: 400;
   line-height: 1.35;
 }

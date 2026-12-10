@@ -99,7 +99,7 @@ function toggleDrawer() {
 
 @media (min-width: 769px) and (max-height: 820px) {
   .app-main {
-    padding: 1rem 1rem 2rem;
+    padding: 0.65rem 1rem 1.75rem;
   }
 }
 

@@ -10,11 +10,13 @@ defineProps({
   wordCount: { type: Number, default: 0 },
   exerciseCount: { type: Number, default: 0 },
   compact: { type: Boolean, default: false },
+  currentStep: { type: String as PropType<"exercises" | "theory">, default: "exercises" },
 });
 
 const emit = defineEmits<{
   (e: "navigate", id: number): void;
   (e: "back-to-course"): void;
+  (e: "toggle-step", step: "exercises" | "theory"): void;
 }>();
 
 function goToLesson(id?: number) {
@@ -38,6 +40,14 @@ function goToLesson(id?: number) {
       </div>
 
       <div class="lesson-nav-arrows">
+        <button
+          class="btn btn-outline btn-sm step-switch-btn"
+          @click="emit('toggle-step', currentStep === 'exercises' ? 'theory' : 'exercises')"
+          type="button"
+        >
+          <i :class="currentStep === 'exercises' ? 'pi pi-book' : 'pi pi-bolt'"></i>
+          <span>{{ $t(currentStep === 'exercises' ? 'flow.stepReviewTheory' : 'flow.stepPractice') }}</span>
+        </button>
         <button
           v-if="prevLesson"
           class="btn btn-outline btn-sm"
@@ -125,19 +135,25 @@ function goToLesson(id?: number) {
 }
 
 .lesson-header.is-compact {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.6rem;
 }
 
 .lesson-compact-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.55rem 0.85rem;
-  border-radius: var(--radius-lg);
+  gap: 0.65rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--radius-md);
   background: var(--bg-card);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
+}
+
+.step-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .compact-left {

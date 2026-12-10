@@ -9,7 +9,6 @@ import { useTranscription } from "../composables/useTranscription";
 import { useExerciseData } from "../composables/useExercises";
 import { useVocabulary } from "../composables/useVocabulary";
 import LessonHeader from "../components/lesson/LessonHeader.vue";
-import LessonTabs from "../components/lesson/LessonTabs.vue";
 import FlowSessionPlayer, {
   type CheatSheetContext,
 } from "../components/lesson/FlowSessionPlayer.vue";
@@ -29,9 +28,7 @@ const { vocabulary } = useVocabulary();
 const lessonId = computed(() => parseInt(route.params.id as string));
 const {
   lesson,
-  lessonProgress,
   isCompleted,
-  hasVocabulary,
   currentStep,
   nextLesson,
   prevLesson,
@@ -438,20 +435,11 @@ function resetLessonProgress() {
       :isCompleted="isCompleted"
       :wordCount="lessonWords.length"
       :exerciseCount="lessonExercises.length"
-      :compact="currentStep === 'exercises'"
+      :compact="true"
+      :currentStep="currentStep"
       @navigate="navigateLesson"
       @back-to-course="backToCourse"
-    />
-
-    <LessonTabs
-      :currentStep="currentStep"
-      :hasVocabulary="hasVocabulary"
-      :wordCount="lessonWords.length"
-      :examplesCount="lesson.content.examples.length"
-      :completedExercisesCount="lessonProgress?.completedExercises?.length || 0"
-      :totalExercisesCount="lessonExercises.length"
-      :isCompleted="isCompleted"
-      @update:currentStep="goToStep"
+      @toggle-step="goToStep"
     />
 
     <main class="lesson-content">
