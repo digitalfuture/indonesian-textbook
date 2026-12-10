@@ -9,6 +9,7 @@ import { evaluateTextAnswer } from "../../utils/textMatch";
 import {
   cleanFlowTranslation,
   findMatchingGrammarRule,
+  findMorphologyHint,
   splitTranslationEmphasis,
 } from "../../utils/flowText";
 import {
@@ -75,8 +76,36 @@ const ruleShownCounts = new Map<string, number>();
 const activeGrammarTip = ref<string | null>(null);
 
 const HINT_ONBOARDING_KEY = "flow_word_hint_onboarding_v1";
+const MORPH_SEEN_KEY = "flow_morph_seen_v1";
 const hintOnboardingSeen = ref(
   typeof window !== "undefined" && window.localStorage.getItem(HINT_ONBOARDING_KEY) === "1",
+);
+
+function loadMorphSeenCounts(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(MORPH_SEEN_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMorphSeenCounts(map: Record<string, number>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MORPH_SEEN_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const morphSeenCounts = loadMorphSeenCounts();
+const vocabRootSet = computed(
+  () =>
+    new Set(
+      vocabulary.value.map((w) => w.word.split(/[/,(]/)[0].trim().toLowerCase()),
+    ),
 );
 
 function getWordLevel(wordId: number): number {
@@ -278,33 +307,69 @@ function continueFlow() {
   }
 }
 
+function consumeMorphHint(wordText: string, category?: string, maxRepeats = 3): string | null {
+  const hint = findMorphologyHint(
+    wordText,
+    category,
+    langStore.targetLang,
+    vocabRootSet.value,
+  );
+  if (!hint) return null;
+  const seen = morphSeenCounts[hint.ruleId] || 0;
+  if (seen >= maxRepeats) return null;
+  morphSeenCounts[hint.ruleId] = seen + 1;
+  saveMorphSeenCounts(morphSeenCounts);
+  return hint.text;
+}
+
 function resolveGrammarTipForItem(item: FlowItem, maxRepeats = 3): string | null {
   const keyPoints = props.lessonKeyPoints || [];
   if (item.kind === "lesson_exercise" && item.exercise?.explanation) {
     return cleanFlowTranslation(item.exercise.explanation);
   }
-  if (keyPoints.length === 0) return null;
 
-  const terms: string[] = [];
-  if (item.word) {
-    // Don't clutter mastered words with beginner grammar tips
-    if (progressStore.getWordMemoryLevel(item.word.id) >= 4) return null;
-    terms.push(item.word.word);
-    if (item.word.examples?.[0]?.sentence) {
-      terms.push(item.word.examples[0].sentence);
+  // 1. Check word-building morphology hint (ber-, me-, -an, -kan, -nya, reduplication, etc.)
+  if (item.word && progressStore.getWordMemoryLevel(item.word.id) < 4) {
+    const morph = consumeMorphHint(item.word.word, item.word.category, maxRepeats);
+    if (morph) return morph;
+  }
+
+  // 2. Check lesson-specific grammar rules (keyPoints)
+  if (keyPoints.length > 0) {
+    const terms: string[] = [];
+    if (item.word) {
+      if (progressStore.getWordMemoryLevel(item.word.id) >= 4) return null;
+      terms.push(item.word.word);
+      if (item.word.examples?.[0]?.sentence) {
+        terms.push(item.word.examples[0].sentence);
+      }
+    }
+    if (item.cloze?.fullSentence) {
+      terms.push(item.cloze.fullSentence);
+    }
+
+    const rule = findMatchingGrammarRule(terms, keyPoints);
+    if (rule) {
+      const seenCount = ruleShownCounts.get(rule) || 0;
+      if (seenCount < maxRepeats) {
+        ruleShownCounts.set(rule, seenCount + 1);
+        return rule;
+      }
     }
   }
+
+  // 3. Fallback: scan sentence tokens in cloze for an unseen morphology pattern (e.g. -nya, me-, ber-)
   if (item.cloze?.fullSentence) {
-    terms.push(item.cloze.fullSentence);
+    const tokens = item.cloze.fullSentence
+      .split(/\s+/)
+      .map((t) => t.replace(/^[.,!?;:«»"()]+|[.,!?;:«»"()]+$/g, ""));
+    for (const tok of tokens) {
+      const morph = consumeMorphHint(tok, undefined, maxRepeats);
+      if (morph) return morph;
+    }
   }
 
-  const rule = findMatchingGrammarRule(terms, keyPoints);
-  if (!rule) return null;
-
-  const seenCount = ruleShownCounts.get(rule) || 0;
-  if (seenCount >= maxRepeats) return null;
-  ruleShownCounts.set(rule, seenCount + 1);
-  return rule;
+  return null;
 }
 
 function prepareStepInputs() {
