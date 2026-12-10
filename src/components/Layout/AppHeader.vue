@@ -46,21 +46,34 @@ const navItems = computed(() => {
 const isHidden = ref(false);
 const isScrolled = ref(false);
 let lastScrollY = 0;
+let lastDocHeight = 0;
+let lastLayoutShrinkAt = 0;
+let resizeObserver: ResizeObserver | null = null;
 
 function onScroll() {
   const y = window.scrollY || document.documentElement.scrollTop || 0;
+  const docHeight = document.documentElement.scrollHeight;
   const delta = y - lastScrollY;
+  const now = performance.now();
+
+  if (docHeight < lastDocHeight - 4) {
+    lastLayoutShrinkAt = now;
+  }
+  const recentShrink = now - lastLayoutShrinkAt < 300;
   isScrolled.value = y > 12;
 
   if (y <= 16 || props.drawerVisible) {
     isHidden.value = false;
+  } else if (recentShrink) {
+    // Ignore browser scroll clamping caused by dynamic content shrinking (e.g. clicking "Next")
   } else if (delta > 8 && y > 64) {
     isHidden.value = true;
-  } else if (delta < -6) {
+  } else if (delta < -10) {
     isHidden.value = false;
   }
 
   lastScrollY = Math.max(0, y);
+  lastDocHeight = docHeight;
 }
 
 watch(
@@ -72,13 +85,26 @@ watch(
 
 onMounted(async () => {
   lastScrollY = window.scrollY || 0;
+  lastDocHeight = document.documentElement.scrollHeight;
   isScrolled.value = lastScrollY > 12;
   window.addEventListener("scroll", onScroll, { passive: true });
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(() => {
+      const h = document.documentElement.scrollHeight;
+      if (h < lastDocHeight - 4) {
+        lastLayoutShrinkAt = performance.now();
+      }
+      lastDocHeight = h;
+    });
+    resizeObserver.observe(document.body);
+  }
   await aiStore.initialize();
 });
 
 onUnmounted(() => {
   window.removeEventListener("scroll", onScroll);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
 });
 
 function isActive(item: { path: string; matchPrefix: string[] }): boolean {

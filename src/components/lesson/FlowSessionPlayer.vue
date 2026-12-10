@@ -202,7 +202,13 @@ const isTextInputItem = computed(() => {
 const currentExerciseQuestion = computed(() => {
   const item = currentItem.value;
   if (!item || item.kind !== "lesson_exercise" || !item.exercise) return "";
-  if (item.exerciseMode === "build" || item.exerciseMode === "type") {
+  if (item.exerciseMode === "build") {
+    const q = item.exercise.stage2Question || item.exercise.question;
+    return q
+      .replace(/^Напишите\b/i, "Соберите")
+      .replace(/^Ketik\b|^Tulis\b/i, "Susun");
+  }
+  if (item.exerciseMode === "type") {
     return item.exercise.stage2Question || item.exercise.question;
   }
   return item.exercise.question;
