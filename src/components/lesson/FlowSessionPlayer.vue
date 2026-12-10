@@ -819,7 +819,7 @@ defineExpose({
               @click="speak(currentItem.word.word)"
               :title="$t('listening.playNormal')"
             >
-              🔊
+              <i class="pi pi-volume-up"></i>
             </button>
             <button
               class="audio-circle-btn slow"
@@ -827,7 +827,14 @@ defineExpose({
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
             >
-              🐢
+              <svg class="turtle-svg" viewBox="0 0 28 22" fill="none" aria-hidden="true">
+                <path d="M5 14C5 8.5 9.5 5 14.5 5C19.5 5 22.5 8.5 22.5 14H5Z" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M9.5 14C9.5 10.5 11.7 8 14.5 8C17.3 8 19 10.5 19 14" stroke="currentColor" stroke-width="1.4" opacity="0.7"/>
+                <path d="M22.5 12.2C24 11.2 26.2 10.8 26.8 12.2C27.3 13.4 26 14.8 24 14.8H22" fill="currentColor" opacity="0.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="24.9" cy="12.5" r="0.85" fill="currentColor"/>
+                <path d="M5 13.5L2.4 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                <path d="M8.5 14.5V18M19 14.5V18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
             </button>
           </div>
           <div v-if="currentItem.word.pronunciation" class="flow-phonetic">
@@ -887,7 +894,7 @@ defineExpose({
               @click="speak(currentItem.word.word)"
               :title="$t('listening.playNormal')"
             >
-              🔊
+              <i class="pi pi-volume-up"></i>
             </button>
             <button
               class="audio-circle-btn slow"
@@ -895,7 +902,14 @@ defineExpose({
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
             >
-              🐢
+              <svg class="turtle-svg" viewBox="0 0 28 22" fill="none" aria-hidden="true">
+                <path d="M5 14C5 8.5 9.5 5 14.5 5C19.5 5 22.5 8.5 22.5 14H5Z" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M9.5 14C9.5 10.5 11.7 8 14.5 8C17.3 8 19 10.5 19 14" stroke="currentColor" stroke-width="1.4" opacity="0.7"/>
+                <path d="M22.5 12.2C24 11.2 26.2 10.8 26.8 12.2C27.3 13.4 26 14.8 24 14.8H22" fill="currentColor" opacity="0.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="24.9" cy="12.5" r="0.85" fill="currentColor"/>
+                <path d="M5 13.5L2.4 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                <path d="M8.5 14.5V18M19 14.5V18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
             </button>
           </div>
           <div v-if="currentItem.word.pronunciation" class="flow-phonetic">
@@ -931,7 +945,15 @@ defineExpose({
               type="button"
               @click="speakSlow(currentItem.word.word)"
             >
-              🐢 {{ $t('listening.playSlow') }}
+              <svg class="turtle-svg sm" viewBox="0 0 28 22" fill="none" aria-hidden="true">
+                <path d="M5 14C5 8.5 9.5 5 14.5 5C19.5 5 22.5 8.5 22.5 14H5Z" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M9.5 14C9.5 10.5 11.7 8 14.5 8C17.3 8 19 10.5 19 14" stroke="currentColor" stroke-width="1.4" opacity="0.7"/>
+                <path d="M22.5 12.2C24 11.2 26.2 10.8 26.8 12.2C27.3 13.4 26 14.8 24 14.8H22" fill="currentColor" opacity="0.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="24.9" cy="12.5" r="0.85" fill="currentColor"/>
+                <path d="M5 13.5L2.4 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                <path d="M8.5 14.5V18M19 14.5V18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <span>{{ $t('listening.playSlow') }}</span>
             </button>
           </div>
           <div v-if="answered" class="flow-listen-reveal">
@@ -1954,22 +1976,45 @@ defineExpose({
 }
 
 .audio-circle-btn {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
+  color: var(--text-h);
   cursor: pointer;
-  font-size: 1rem;
+  font-size: 1.08rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.audio-circle-btn.slow {
+  color: var(--translation-color);
 }
 
 .audio-circle-btn:hover {
   border-color: var(--primary);
+  color: var(--primary);
   transform: scale(1.06);
+}
+
+.audio-circle-btn.slow:hover {
+  border-color: var(--translation-color);
+  color: var(--translation-color);
+}
+
+.turtle-svg {
+  width: 24px;
+  height: 20px;
+  display: block;
+}
+
+.turtle-svg.sm {
+  width: 20px;
+  height: 17px;
+  color: var(--translation-color);
 }
 
 .flow-listen-controls {
@@ -2001,7 +2046,10 @@ defineExpose({
 }
 
 .listen-slow-btn {
-  padding: 0.65rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1.05rem;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-subtle);
