@@ -1,7 +1,7 @@
 {
   "name": "Индонезийский за 16 уроков",
   "short_name": "Indo 16",
-  "description": "Интерактивный учебник индонезийского языка с SRS-карточками, тренажёром Петрова, аудированием и диалогами.",
+  "description": "Интерактивный учебник индонезийского языка с потоком практики, интервальным повторением, аудированием и иллюстрированными словарями.",
   "start_url": "/indonesian-textbook/ru/id/",
   "scope": "/indonesian-textbook/",
   "display": "standalone",
@@ -9,10 +9,22 @@
   "theme_color": "#4f46e5",
   "icons": [
     {
+      "src": "/indonesian-textbook/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/indonesian-textbook/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/indonesian-textbook/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

@@ -29,7 +29,12 @@ function goToLesson(id?: number) {
     <!-- Compact single-line header during Flow Practice so the full card fits in 1 screen -->
     <div v-if="compact" class="lesson-compact-bar">
       <div class="compact-left">
-        <button class="back-link" @click="emit('back-to-course')" type="button">
+        <button
+          class="back-link"
+          :aria-label="$t('lesson.backToCourse')"
+          @click="emit('back-to-course')"
+          type="button"
+        >
           <i class="pi pi-arrow-left"></i>
           <span class="back-link-text">{{ $t('lesson.backToCourse') }}</span>
         </button>
@@ -69,7 +74,12 @@ function goToLesson(id?: number) {
 
     <template v-else>
       <div class="lesson-topbar">
-        <button class="back-link" @click="emit('back-to-course')" type="button">
+        <button
+          class="back-link"
+          :aria-label="$t('lesson.backToCourse')"
+          @click="emit('back-to-course')"
+          type="button"
+        >
           <i class="pi pi-arrow-left"></i>
           <span>{{ $t('lesson.backToCourse') }}</span>
         </button>

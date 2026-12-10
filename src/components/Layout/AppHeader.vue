@@ -146,7 +146,12 @@ function navigate(path: string) {
           <i class="pi pi-bars"></i>
         </button>
 
-        <button class="logo" @click="navigate('')" type="button">
+        <button
+          class="logo"
+          :aria-label="$t('header.logo.' + langStore.targetLang)"
+          @click="navigate('')"
+          type="button"
+        >
           <CountryFlag :lang="langStore.targetLang" size="sm" />
           <span class="logo-text">{{ $t('header.logo.' + langStore.targetLang) }}</span>
         </button>

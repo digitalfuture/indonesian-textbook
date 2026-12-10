@@ -26,6 +26,8 @@
   --warning-soft: rgba(217, 119, 6, 0.12);
   --danger: #dc2626;
   --danger-soft: rgba(220, 38, 38, 0.1);
+  --info: #0369a1;
+  --info-soft: rgba(14, 165, 233, 0.14);
 
   /* Light Theme Surfaces & Text */
   --bg: #f8fafc;
@@ -97,6 +99,8 @@
   --warning-soft: rgba(251, 191, 36, 0.15);
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.15);
+  --info: #7dd3fc;
+  --info-soft: rgba(56, 189, 248, 0.16);
 
   /* Deep Slate Dark Surfaces */
   --bg: #0b1120;

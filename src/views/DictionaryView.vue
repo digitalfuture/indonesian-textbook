@@ -1014,7 +1014,11 @@ onUnmounted(() => {
               </button>
             </div>
 
-            <select v-model="thematicStatusFilter" class="form-input theme-status-select">
+            <select
+              v-model="thematicStatusFilter"
+              class="form-input theme-status-select"
+              :aria-label="$t('dictionary.status.all')"
+            >
               <option value="all">{{ $t('dictionary.status.all') }}</option>
               <option value="unlearned">{{ $t('dictionary.status.unlearned') }}</option>
               <option value="learned">{{ $t('dictionary.status.learned') }}</option>
@@ -1081,7 +1085,11 @@ onUnmounted(() => {
         <div v-else class="flashcards-section fade-in">
           <div class="flashcards-controls">
             <div class="flashcard-filters">
-              <select v-model="thematicCardFilter" class="form-input">
+              <select
+                v-model="thematicCardFilter"
+                class="form-input"
+                :aria-label="$t('dictionary.flashcards.filterAll')"
+              >
                 <option value="unlearned">{{ $t('dictionary.flashcards.filterUnlearned') }}</option>
                 <option value="all">{{ $t('dictionary.flashcards.filterAll') }}</option>
               </select>
@@ -1276,21 +1284,33 @@ onUnmounted(() => {
     <section v-else-if="viewMode === 'flashcards'" class="flashcards-section fade-in">
       <div class="flashcards-controls">
         <div class="flashcard-filters">
-          <select v-model="flashcardFilter" class="form-input">
+          <select
+            v-model="flashcardFilter"
+            class="form-input"
+            :aria-label="$t('dictionary.flashcards.filterAll')"
+          >
             <option value="due">{{ $t('dictionary.flashcards.filterDue', { count: dueCount }) }}</option>
             <option value="unlearned">{{ $t('dictionary.flashcards.filterUnlearned') }}</option>
             <option value="all">{{ $t('dictionary.flashcards.filterAll') }}</option>
             <option value="favorite">{{ $t('dictionary.flashcards.filterFavorites') }}</option>
           </select>
 
-          <select v-model="selectedLesson" class="form-input">
+          <select
+            v-model="selectedLesson"
+            class="form-input"
+            :aria-label="$t('dictionary.allLessons')"
+          >
             <option value="all">{{ $t('dictionary.allLessons') }}</option>
             <option v-for="n in lessonNumbers" :key="n" :value="n">
               {{ $t('lesson.header.number', { id: n }) }}
             </option>
           </select>
 
-          <select v-model="selectedCategory" class="form-input">
+          <select
+            v-model="selectedCategory"
+            class="form-input"
+            :aria-label="$t('dictionary.categories.all')"
+          >
             <option v-for="cat in categories" :key="cat.value" :value="cat.value">
               {{ $t(cat.labelKey) }}
             </option>
@@ -1528,27 +1548,43 @@ onUnmounted(() => {
         </div>
 
         <div class="filters-row">
-          <select v-model="selectedLesson" class="form-input">
+          <select
+            v-model="selectedLesson"
+            class="form-input"
+            :aria-label="$t('dictionary.allLessons')"
+          >
             <option value="all">{{ $t('dictionary.allLessons') }}</option>
             <option v-for="n in lessonNumbers" :key="n" :value="n">
               {{ $t('lesson.header.number', { id: n }) }}
             </option>
           </select>
 
-          <select v-model="selectedCategory" class="form-input">
+          <select
+            v-model="selectedCategory"
+            class="form-input"
+            :aria-label="$t('dictionary.categories.all')"
+          >
             <option v-for="cat in categories" :key="cat.value" :value="cat.value">
               {{ $t(cat.labelKey) }}
             </option>
           </select>
 
-          <select v-model="statusFilter" class="form-input">
+          <select
+            v-model="statusFilter"
+            class="form-input"
+            :aria-label="$t('dictionary.status.all')"
+          >
             <option value="all">{{ $t('dictionary.status.all') }}</option>
             <option value="unlearned">{{ $t('dictionary.status.unlearned') }}</option>
             <option value="learned">{{ $t('dictionary.status.learned') }}</option>
             <option value="favorite">{{ $t('dictionary.status.favorite') }}</option>
           </select>
 
-          <select v-model="sortBy" class="form-input">
+          <select
+            v-model="sortBy"
+            class="form-input"
+            :aria-label="$t('dictionary.sort.frequency')"
+          >
             <option value="frequency">{{ $t('dictionary.sort.frequency') }}</option>
             <option value="alphabetical">{{ $t('dictionary.sort.alphabetical') }}</option>
           </select>
@@ -1586,7 +1622,7 @@ onUnmounted(() => {
 
             <div class="word-main">
               <div class="word-top-line">
-                <h3 class="word-indonesian">{{ word.word }}</h3>
+                <h2 class="word-indonesian">{{ word.word }}</h2>
                 <button
                   class="audio-btn-sm"
                   @click.stop="speak(word.word)"

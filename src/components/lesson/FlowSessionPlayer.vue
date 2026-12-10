@@ -414,7 +414,12 @@ function startNewSession() {
 function onStepShown() {
   const item = currentItem.value;
   if (!item) return;
-  if (isSoundEnabled.value) {
+  // Avoid Chrome deprecation warning when speechSynthesis.speak() runs before first user gesture
+  const hasUserActivation =
+    typeof navigator === "undefined" ||
+    !("userActivation" in navigator) ||
+    navigator.userActivation.hasBeenActive;
+  if (isSoundEnabled.value && hasUserActivation) {
     if (
       (item.kind === "word_intro" ||
         item.kind === "word_listen" ||
@@ -897,6 +902,7 @@ defineExpose({
               type="button"
               @click="speak(currentItem.word.word)"
               :title="$t('listening.playNormal')"
+              :aria-label="$t('listening.playNormal')"
             >
               🔊
             </button>
@@ -905,6 +911,7 @@ defineExpose({
               type="button"
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
+              :aria-label="$t('sound.slow')"
             >
               <span class="turtle-circle-glyph">🐢</span>
             </button>
@@ -926,6 +933,7 @@ defineExpose({
               <button
                 class="audio-btn-inline"
                 type="button"
+                :aria-label="$t('listening.playNormal')"
                 @click="speak(currentItem.word.examples[0].sentence)"
               >
                 🔊
@@ -965,6 +973,7 @@ defineExpose({
               type="button"
               @click="speak(currentItem.word.word)"
               :title="$t('listening.playNormal')"
+              :aria-label="$t('listening.playNormal')"
             >
               🔊
             </button>
@@ -973,6 +982,7 @@ defineExpose({
               type="button"
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
+              :aria-label="$t('sound.slow')"
             >
               <span class="turtle-circle-glyph">🐢</span>
             </button>
@@ -1474,7 +1484,14 @@ defineExpose({
             :class="{ 'just-mastered': justMasteredIds.includes(word.id) }"
           >
             <div class="pw-left">
-              <button class="audio-btn-sm" type="button" @click="speak(word.word)">🔊</button>
+              <button
+                class="audio-btn-sm"
+                type="button"
+                :aria-label="$t('listening.playNormal')"
+                @click="speak(word.word)"
+              >
+                🔊
+              </button>
               <strong class="pw-word">{{ word.word }}</strong>
               <span class="pw-tr">— {{ cleanFlowTranslation(word.translation) }}</span>
             </div>
@@ -1625,8 +1642,8 @@ defineExpose({
 }
 
 .flow-source-pill.new {
-  background: rgba(14, 165, 233, 0.14);
-  color: #0284c7;
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .flow-source-pill.reinforce {
@@ -1645,8 +1662,8 @@ defineExpose({
 }
 
 .flow-source-pill.retry {
-  background: rgba(239, 68, 68, 0.12);
-  color: #dc2626;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .flow-memory-dots {
@@ -2495,8 +2512,8 @@ defineExpose({
 }
 
 .pw-stage.short {
-  background: rgba(14, 165, 233, 0.14);
-  color: #0284c7;
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .summary-actions {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useProgressStore } from "./stores/progress";
 import { useAuthStore } from "./stores/auth";
+import { useLanguageStore } from "./stores/language";
 import { useLoadingBar } from "./composables/useLoadingBar";
 import AppHeader from "./components/Layout/AppHeader.vue";
 import AppSidebar from "./components/Layout/AppSidebar.vue";
@@ -11,7 +12,18 @@ import ScrollToTopButton from "./components/Layout/ScrollToTopButton.vue";
 
 const progressStore = useProgressStore();
 const authStore = useAuthStore();
+const langStore = useLanguageStore();
 const { isLoading } = useLoadingBar();
+
+watch(
+  () => langStore.interfaceLang,
+  (lang) => {
+    if (typeof document !== "undefined" && lang) {
+      document.documentElement.lang = lang;
+    }
+  },
+  { immediate: true },
+);
 
 const drawerVisible = ref(false);
 
@@ -90,6 +102,7 @@ function toggleDrawer() {
 
 .app-main {
   flex: 1;
+  min-height: calc(100vh - 64px);
   max-width: 1180px;
   margin: 0 auto;
   padding: 2rem 1rem 3rem;
