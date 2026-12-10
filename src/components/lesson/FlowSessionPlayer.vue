@@ -259,7 +259,11 @@ function scrollToCardTop() {
     // Bring card cleanly into viewport whenever top is scrolled past or bottom is clipped
     if (rect.top < 10 || rect.bottom > window.innerHeight - 10) {
       const targetY = Math.max(0, window.scrollY + rect.top - 12);
-      window.dispatchEvent(new CustomEvent("app:programmatic-scroll"));
+      window.dispatchEvent(
+        new CustomEvent("app:programmatic-scroll", {
+          detail: { hideHeader: targetY > 40 },
+        }),
+      );
       window.scrollTo({ top: targetY, behavior: "smooth" });
     }
   });

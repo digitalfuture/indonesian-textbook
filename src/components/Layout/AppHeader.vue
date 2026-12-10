@@ -64,11 +64,9 @@ function onScroll() {
 
   if (y <= 16 || props.drawerVisible) {
     isHidden.value = false;
-  } else if (recentShrink) {
-    // Ignore browser scroll clamping caused by dynamic content shrinking (e.g. clicking "Next")
-  } else if (delta > 8 && y > 64) {
+  } else if (delta > 8 && y > 48) {
     isHidden.value = true;
-  } else if (delta < -10) {
+  } else if (delta < -10 && !recentShrink) {
     isHidden.value = false;
   }
 
@@ -83,9 +81,13 @@ watch(
   },
 );
 
-function onProgrammaticScroll() {
-  // Ignore smooth programmatic card alignment scrolls so sticky header never covers the active card
+function onProgrammaticScroll(e: Event) {
+  // Ignore smooth programmatic card alignment scrolls so sticky header never pops over the active card
   lastLayoutShrinkAt = performance.now() + 450;
+  const detail = (e as CustomEvent<{ hideHeader?: boolean }>).detail;
+  if (detail?.hideHeader && !props.drawerVisible) {
+    isHidden.value = true;
+  }
 }
 
 onMounted(async () => {
