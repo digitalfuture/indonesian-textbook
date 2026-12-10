@@ -34,6 +34,37 @@ export function cleanFlowTranslation(raw: string): string {
     .trim();
 }
 
+export interface TranslationEmphasis {
+  primary: string;
+  secondary: string;
+}
+
+/**
+ * Splits a cleaned translation into the main core meaning (bold emphasis)
+ * and secondary notes / extra synonyms (regular muted weight).
+ * Examples:
+ * - "что, вопросительная частица" -> { primary: "что", secondary: ", вопросительная частица" }
+ * - "я (официально)" -> { primary: "я", secondary: " (официально)" }
+ * - "пожалуйста (при просьбе), помогите" -> { primary: "пожалуйста", secondary: " (при просьбе), помогите" }
+ */
+export function splitTranslationEmphasis(raw: string): TranslationEmphasis {
+  const clean = cleanFlowTranslation(raw);
+  if (!clean) return { primary: "", secondary: "" };
+
+  const match = clean.match(/[,;(]/);
+  if (!match || typeof match.index !== "number" || match.index === 0) {
+    return { primary: clean, secondary: "" };
+  }
+
+  const idx = match.index;
+  const primary = clean.slice(0, idx).trim();
+  const rest = clean.slice(idx).trim();
+  if (!primary) return { primary: clean, secondary: "" };
+
+  const secondary = rest.startsWith("(") ? ` ${rest}` : rest;
+  return { primary, secondary };
+}
+
 /**
  * Finds the most relevant single grammar keyPoint for the given target word/phrase tokens.
  */

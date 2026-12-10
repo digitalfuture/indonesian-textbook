@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import type { DictionaryWord } from "../../utils/types";
 import type { FlowZone } from "../../utils/flowEngine";
-import { cleanFlowTranslation } from "../../utils/flowText";
+import { splitTranslationEmphasis } from "../../utils/flowText";
 
 const props = withDefaults(
   defineProps<{
@@ -223,7 +223,12 @@ onUnmounted(() => {
             role="tooltip"
             @click.stop
           >
-            <span class="whp-translation">{{ cleanFlowTranslation(piece.word.translation) }}</span>
+            <span class="whp-translation">
+              <strong class="whp-primary">{{ splitTranslationEmphasis(piece.word.translation).primary }}</strong><span
+                v-if="splitTranslationEmphasis(piece.word.translation).secondary"
+                class="whp-secondary"
+              >{{ splitTranslationEmphasis(piece.word.translation).secondary }}</span>
+            </span>
             <span v-if="piece.word.pronunciation" class="whp-phonetic">
               {{ piece.word.pronunciation }}
             </span>
@@ -315,7 +320,18 @@ onUnmounted(() => {
 
 .whp-translation {
   color: var(--text-h);
+  font-weight: 400;
+}
+
+.whp-primary {
+  color: var(--text-h);
   font-weight: 700;
+}
+
+.whp-secondary {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.9em;
 }
 
 .whp-phonetic {

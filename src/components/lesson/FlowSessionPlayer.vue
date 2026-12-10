@@ -6,7 +6,11 @@ import { useVocabulary } from "../../composables/useVocabulary";
 import { useSpeech } from "../../composables/useSpeech";
 import { useSound } from "../../composables/useSound";
 import { evaluateTextAnswer } from "../../utils/textMatch";
-import { cleanFlowTranslation, findMatchingGrammarRule } from "../../utils/flowText";
+import {
+  cleanFlowTranslation,
+  findMatchingGrammarRule,
+  splitTranslationEmphasis,
+} from "../../utils/flowText";
 import {
   buildFlowSession,
   adaptFlowItem,
@@ -831,7 +835,10 @@ defineExpose({
           </div>
 
           <div class="intro-translation-card">
-            {{ cleanFlowTranslation(currentItem.word.translation) }}
+            <strong class="tr-primary">{{ splitTranslationEmphasis(currentItem.word.translation).primary }}</strong><span
+              v-if="splitTranslationEmphasis(currentItem.word.translation).secondary"
+              class="tr-secondary"
+            >{{ splitTranslationEmphasis(currentItem.word.translation).secondary }}</span>
           </div>
 
           <div v-if="currentItem.word.examples?.[0]" class="intro-example-box">
@@ -899,7 +906,12 @@ defineExpose({
         <!-- 2. Word Recall (native -> target) -->
         <template v-else-if="currentItem.kind === 'word_recall' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.recall') }}</p>
-          <h2 class="flow-big-word">{{ cleanFlowTranslation(currentItem.word.translation) }}</h2>
+          <h2 class="flow-big-word">
+            <span class="tr-primary">{{ splitTranslationEmphasis(currentItem.word.translation).primary }}</span><span
+              v-if="splitTranslationEmphasis(currentItem.word.translation).secondary"
+              class="tr-secondary-heading"
+            >{{ splitTranslationEmphasis(currentItem.word.translation).secondary }}</span>
+          </h2>
         </template>
 
         <!-- 3. Word Listen (audio -> native) -->
@@ -1000,7 +1012,12 @@ defineExpose({
         <!-- 5. Word Type (native -> type target fallback) -->
         <template v-else-if="currentItem.kind === 'word_type' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.type') }}</p>
-          <h2 class="flow-big-word">{{ cleanFlowTranslation(currentItem.word.translation) }}</h2>
+          <h2 class="flow-big-word">
+            <span class="tr-primary">{{ splitTranslationEmphasis(currentItem.word.translation).primary }}</span><span
+              v-if="splitTranslationEmphasis(currentItem.word.translation).secondary"
+              class="tr-secondary-heading"
+            >{{ splitTranslationEmphasis(currentItem.word.translation).secondary }}</span>
+          </h2>
         </template>
 
         <!-- 6. Lesson Phrase / Grammar Exercise -->
@@ -1189,7 +1206,15 @@ defineExpose({
           @click="chooseOption(opt)"
         >
           <span class="opt-num">{{ idx + 1 }}</span>
-          <span class="opt-text">{{ opt }}</span>
+          <span class="opt-text">
+            <template v-if="currentItem.kind === 'word_recognize' || currentItem.kind === 'word_listen'">
+              <span class="tr-primary">{{ splitTranslationEmphasis(opt).primary }}</span><span
+                v-if="splitTranslationEmphasis(opt).secondary"
+                class="tr-secondary"
+              >{{ splitTranslationEmphasis(opt).secondary }}</span>
+            </template>
+            <template v-else>{{ opt }}</template>
+          </span>
         </button>
       </div>
 
@@ -1641,8 +1666,25 @@ defineExpose({
   border: 1.5px solid rgba(99, 102, 241, 0.35);
   color: var(--text-h);
   font-size: 1.18rem;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1.35;
+}
+
+.tr-primary {
+  font-weight: 700;
+  color: inherit;
+}
+
+.tr-secondary {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.92em;
+}
+
+.tr-secondary-heading {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.72em;
 }
 
 .intro-example-box {
