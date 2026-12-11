@@ -55,8 +55,20 @@ const emit = defineEmits<{
 const progressStore = useProgressStore();
 const langStore = useLanguageStore();
 const { vocabulary } = useVocabulary();
-const { speak, speakSlow } = useSpeech();
+const { speak, speakSlow, isSpeaking, speakingText, speakingMode } = useSpeech();
 const { isSoundEnabled } = useSound();
+
+function isNormalAudioActive(text?: string): boolean {
+  return Boolean(
+    text && isSpeaking.value && speakingMode.value === "normal" && speakingText.value === text,
+  );
+}
+
+function isSlowAudioActive(text?: string): boolean {
+  return Boolean(
+    text && isSpeaking.value && speakingMode.value === "slow" && speakingText.value === text,
+  );
+}
 
 const queue = ref<FlowItem[]>([]);
 const currentIndex = ref(0);
@@ -1010,6 +1022,7 @@ defineExpose({
             <h2 class="flow-big-word">{{ currentItem.word.word }}</h2>
             <button
               class="audio-circle-btn"
+              :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.word) }"
               type="button"
               @click="speak(currentItem.word.word)"
               :title="$t('listening.playNormal')"
@@ -1019,6 +1032,7 @@ defineExpose({
             </button>
             <button
               class="audio-circle-btn slow"
+              :class="{ 'is-speaking': isSlowAudioActive(currentItem.word.word) }"
               type="button"
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
@@ -1054,6 +1068,7 @@ defineExpose({
               </span>
               <button
                 class="audio-btn-inline"
+                :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.examples[0].sentence) }"
                 type="button"
                 :aria-label="$t('listening.playNormal')"
                 @click="speak(currentItem.word.examples[0].sentence)"
@@ -1092,6 +1107,7 @@ defineExpose({
             </h2>
             <button
               class="audio-circle-btn"
+              :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.word) }"
               type="button"
               @click="speak(currentItem.word.word)"
               :title="$t('listening.playNormal')"
@@ -1101,6 +1117,7 @@ defineExpose({
             </button>
             <button
               class="audio-circle-btn slow"
+              :class="{ 'is-speaking': isSlowAudioActive(currentItem.word.word) }"
               type="button"
               @click="speakSlow(currentItem.word.word)"
               :title="$t('sound.slow')"
@@ -1131,6 +1148,7 @@ defineExpose({
           <div class="flow-listen-controls">
             <button
               class="listen-primary-btn"
+              :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.word) }"
               type="button"
               @click="speak(currentItem.word.word)"
             >
@@ -1139,6 +1157,7 @@ defineExpose({
             </button>
             <button
               class="listen-slow-btn"
+              :class="{ 'is-speaking': isSlowAudioActive(currentItem.word.word) }"
               type="button"
               @click="speakSlow(currentItem.word.word)"
             >
@@ -1617,6 +1636,7 @@ defineExpose({
             </span>
             <button
               class="audio-btn-inline"
+              :class="{ 'is-speaking': isNormalAudioActive(currentItem.cloze.fullSentence) }"
               type="button"
               :aria-label="$t('listening.playNormal')"
               @click="speak(currentItem.cloze.fullSentence)"
@@ -1869,8 +1889,39 @@ defineExpose({
 }
 
 .flow-source-pill.new {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
   background: var(--info-soft);
   color: var(--info);
+}
+
+.flow-source-pill.new::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(186, 230, 253, 0.36) 48%,
+    rgba(255, 255, 255, 0.42) 52%,
+    transparent 85%
+  );
+  transform: translateX(-120%);
+  animation: newPillShimmer 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes newPillShimmer {
+  0%,
+  35% {
+    transform: translateX(-120%);
+  }
+  75%,
+  100% {
+    transform: translateX(130%);
+  }
 }
 
 .flow-source-pill.reinforce {
@@ -2111,7 +2162,12 @@ defineExpose({
 
 @media (prefers-reduced-motion: reduce) {
   .inline-rule-note i,
-  .fb-rule-note i {
+  .fb-rule-note i,
+  .flow-source-pill.new::after,
+  .audio-circle-btn.is-speaking,
+  .listen-primary-btn.is-speaking,
+  .listen-slow-btn.is-speaking,
+  .audio-btn-inline.is-speaking {
     animation: none;
   }
 }
@@ -2425,6 +2481,58 @@ defineExpose({
 .audio-circle-btn:hover {
   border-color: var(--primary);
   transform: scale(1.06);
+}
+
+.audio-circle-btn.is-speaking {
+  border-color: var(--primary);
+  animation: audioRingGlow 1.5s ease-in-out infinite;
+}
+
+.audio-circle-btn.slow.is-speaking {
+  border-color: var(--translation-color);
+  animation: turtleRingGlow 2.3s ease-in-out infinite;
+}
+
+.listen-primary-btn.is-speaking {
+  animation: audioRingGlow 1.5s ease-in-out infinite;
+}
+
+.listen-slow-btn.is-speaking {
+  border-color: var(--translation-color);
+  animation: turtleRingGlow 2.3s ease-in-out infinite;
+}
+
+.audio-btn-inline.is-speaking {
+  background: var(--primary-soft-strong);
+  animation: audioRingGlow 1.5s ease-in-out infinite;
+}
+
+@keyframes audioRingGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(99, 102, 241, 0.35),
+      0 0 6px rgba(129, 140, 248, 0.25);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px rgba(99, 102, 241, 0.16),
+      0 0 16px rgba(129, 140, 248, 0.55);
+  }
+}
+
+@keyframes turtleRingGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(45, 212, 191, 0.32),
+      0 0 6px rgba(45, 212, 191, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px rgba(45, 212, 191, 0.16),
+      0 0 16px rgba(45, 212, 191, 0.55);
+  }
 }
 
 .turtle-emoji {

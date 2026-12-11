@@ -6,6 +6,7 @@ export interface SpeechOptions {
   gender?: "male" | "female";
   pitch?: number;
   rate?: number;
+  mode?: "normal" | "slow";
   onEnd?: () => void;
   cancelCurrent?: boolean;
 }
@@ -22,6 +23,9 @@ function getSavedSpeed(): SpeechSpeedPreset {
 }
 
 const speechRate = ref<SpeechSpeedPreset>(getSavedSpeed());
+const isSpeaking = ref(false);
+const speakingText = ref("");
+const speakingMode = ref<"normal" | "slow" | null>(null);
 
 if (typeof window !== "undefined") {
   watch(speechRate, (val) => {
@@ -36,9 +40,15 @@ if (typeof window !== "undefined") {
 // Module-level references to prevent Chromium/WebKit GC and allow clean global cancellation
 let globalActiveUtterance: SpeechSynthesisUtterance | null = null;
 let resumeInterval: ReturnType<typeof setInterval> | null = null;
+let pendingSpeakTimer: ReturnType<typeof setTimeout> | null = null;
 let activeCancelCleanup: (() => void) | null = null;
+let lastCancelAt = 0;
 
 export function stopSpeech() {
+  if (pendingSpeakTimer) {
+    clearTimeout(pendingSpeakTimer);
+    pendingSpeakTimer = null;
+  }
   if (activeCancelCleanup) {
     activeCancelCleanup();
     activeCancelCleanup = null;
@@ -48,8 +58,15 @@ export function stopSpeech() {
     resumeInterval = null;
   }
   globalActiveUtterance = null;
+  isSpeaking.value = false;
+  speakingText.value = "";
+  speakingMode.value = null;
+
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+      lastCancelAt = performance.now();
+    }
   }
 }
 
@@ -94,6 +111,15 @@ export function useSpeech() {
     };
 
     const targetLangCode = langMap[langStore.targetLang] || "id-ID";
+    const mode: "normal" | "slow" =
+      options.mode ?? (options.rate !== undefined && options.rate <= 0.68 ? "slow" : "normal");
+
+    // Detect if audio engine is currently busy before cancelling; Chromium/Windows clips the first
+    // ~400ms of the next utterance if speak() is invoked synchronously 0ms after cancel().
+    const wasBusy =
+      window.speechSynthesis.speaking ||
+      window.speechSynthesis.pending ||
+      globalActiveUtterance !== null;
 
     if (options.cancelCurrent !== false) {
       stopSpeech();
@@ -152,6 +178,9 @@ export function useSpeech() {
       }
       if (globalActiveUtterance === utterance) {
         globalActiveUtterance = null;
+        isSpeaking.value = false;
+        speakingText.value = "";
+        speakingMode.value = null;
       }
     };
 
@@ -171,6 +200,13 @@ export function useSpeech() {
       }
     };
 
+    utterance.onstart = () => {
+      if (cancelled || globalActiveUtterance !== utterance) return;
+      isSpeaking.value = true;
+      speakingText.value = text;
+      speakingMode.value = mode;
+    };
+
     utterance.onend = finish;
     utterance.onerror = (e) => {
       if (cancelled || e.error === "canceled" || e.error === "interrupted") {
@@ -181,17 +217,44 @@ export function useSpeech() {
       finish();
     };
 
-    const wordCount = text.split(/\s+/).length;
-    const safetyTimeoutMs = Math.max(15000, wordCount * 1800);
-    timer = setTimeout(finish, safetyTimeoutMs);
+    const launch = () => {
+      if (cancelled || globalActiveUtterance !== utterance) return;
+      isSpeaking.value = true;
+      speakingText.value = text;
+      speakingMode.value = mode;
 
-    keepSpeechAlive();
-    window.speechSynthesis.speak(utterance);
+      const wordCount = text.split(/\s+/).length;
+      const safetyTimeoutMs = Math.max(15000, wordCount * 1800);
+      timer = setTimeout(finish, safetyTimeoutMs);
+
+      keepSpeechAlive();
+      window.speechSynthesis.speak(utterance);
+    };
+
+    const recentlyCancelled = performance.now() - lastCancelAt < 120;
+    if ((wasBusy || recentlyCancelled) && options.cancelCurrent !== false) {
+      // Wait 100ms after cancel() so Chromium/Windows audio pipeline flushes cleanly without clipping the start
+      pendingSpeakTimer = setTimeout(() => {
+        pendingSpeakTimer = null;
+        launch();
+      }, 100);
+    } else {
+      launch();
+    }
   }
 
   function speakSlow(text: string, options: SpeechOptions = {}) {
-    speak(text, { ...options, rate: 0.65 });
+    speak(text, { ...options, rate: 0.65, mode: "slow" });
   }
 
-  return { speak, speakSlow, stop: stopSpeech, speechRate, cycleSpeechRate };
+  return {
+    speak,
+    speakSlow,
+    stop: stopSpeech,
+    speechRate,
+    cycleSpeechRate,
+    isSpeaking,
+    speakingText,
+    speakingMode,
+  };
 }
