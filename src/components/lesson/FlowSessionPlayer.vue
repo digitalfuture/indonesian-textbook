@@ -181,6 +181,59 @@ const showHintOnboarding = computed(
 const playerRootRef = ref<HTMLElement | null>(null);
 const inputRef = ref<HTMLInputElement | null>(null);
 const clozeInputRefs = ref<(HTMLInputElement | null)[]>([]);
+let focusFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearFocusTimer() {
+  if (focusFallbackTimer !== null) {
+    clearTimeout(focusFallbackTimer);
+    focusFallbackTimer = null;
+  }
+}
+
+function focusActiveInput(blankIdx = 0) {
+  clearFocusTimer();
+  if (answered.value || sessionDone.value) return;
+
+  const applyFocus = () => {
+    if (answered.value || sessionDone.value) return;
+    let el: HTMLInputElement | null = null;
+    if (isClozeItem.value) {
+      el =
+        clozeInputRefs.value[blankIdx] ||
+        clozeInputRefs.value.find((x): x is HTMLInputElement => Boolean(x && !x.disabled)) ||
+        playerRootRef.value?.querySelector<HTMLInputElement>(
+          ".cloze-inline-input:not(:disabled)",
+        ) ||
+        null;
+    } else if (isTextInputItem.value) {
+      el =
+        inputRef.value ||
+        playerRootRef.value?.querySelector<HTMLInputElement>(
+          ".flow-text-input:not(:disabled)",
+        ) ||
+        null;
+    }
+    if (el && !el.disabled && document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+    }
+  };
+
+  applyFocus();
+  requestAnimationFrame(() => {
+    applyFocus();
+  });
+  focusFallbackTimer = setTimeout(() => {
+    focusFallbackTimer = null;
+    applyFocus();
+  }, 60);
+}
+
+function revealHint() {
+  showHint.value = true;
+  if (isClozeItem.value || isTextInputItem.value) {
+    nextTick(() => focusActiveInput(0));
+  }
+}
 
 function setClozeInputRef(el: unknown, idx: number) {
   clozeInputRefs.value[idx] = el instanceof HTMLInputElement ? el : null;
@@ -504,10 +557,8 @@ function onStepShown() {
       speak(item.word.word);
     }
   }
-  if (isClozeItem.value) {
-    nextTick(() => clozeInputRefs.value[0]?.focus());
-  } else if (isTextInputItem.value) {
-    nextTick(() => inputRef.value?.focus());
+  if (isClozeItem.value || isTextInputItem.value) {
+    focusActiveInput(0);
   }
 }
 
@@ -718,13 +769,13 @@ function submitText() {
   if (!yellowUsedOnStep.value && isKnownSynonym(typedAnswer.value, expectedCandidates)) {
     yellowUsedOnStep.value = true;
     yellowSynonymHint.value = { typed: typedAnswer.value.trim() };
-    nextTick(() => inputRef.value?.focus());
+    nextTick(() => focusActiveInput(0));
     return;
   }
   if (res.status === "yellow" && !yellowUsedOnStep.value) {
     yellowUsedOnStep.value = true;
     textYellowParts.value = res.parts || null;
-    nextTick(() => inputRef.value?.focus());
+    nextTick(() => focusActiveInput(0));
     return;
   }
   clearYellowVisuals();
@@ -784,7 +835,7 @@ function submitCloze() {
       (e) => e.res.status === "yellow" || e.synonymMatch,
     );
     if (firstYellowIdx >= 0) {
-      nextTick(() => clozeInputRefs.value[firstYellowIdx]?.focus());
+      nextTick(() => focusActiveInput(firstYellowIdx));
     }
     return;
   }
@@ -959,6 +1010,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  clearFocusTimer();
   window.removeEventListener("keydown", onKeyDown);
 });
 
@@ -1225,8 +1277,8 @@ defineExpose({
                 : $t('flow.prompt.clozeSingle')
             }}
           </p>
-          <div class="cloze-sentence">
-            <template v-for="(seg, sIdx) in currentItem.cloze.segments" :key="sIdx">
+          <div :key="currentItem.uid" class="cloze-sentence">
+            <template v-for="(seg, sIdx) in currentItem.cloze.segments" :key="`${currentItem.uid}_${sIdx}`">
               <HintableText
                 v-if="seg.type === 'text'"
                 class="cloze-text"
@@ -1269,6 +1321,7 @@ defineExpose({
                   autocomplete="off"
                   autocapitalize="off"
                   spellcheck="false"
+                  :autofocus="(seg.blankIndex ?? 0) === 0"
                 />
                 <span
                   v-if="
@@ -1484,7 +1537,7 @@ defineExpose({
               v-if="!showHint"
               class="link-helper-btn"
               type="button"
-              @click="showHint = true"
+              @click="revealHint"
             >
               <i class="pi pi-question-circle"></i>
               <span>{{ $t('flow.showHint') }}</span>
@@ -1518,7 +1571,7 @@ defineExpose({
             v-if="!showHint"
             class="link-helper-btn"
             type="button"
-            @click="showHint = true"
+            @click="revealHint"
           >
             <i class="pi pi-question-circle"></i>
             <span>{{ $t('flow.showHint') }}</span>
@@ -1576,7 +1629,7 @@ defineExpose({
       </div>
 
       <!-- Text Input Area -->
-      <div v-else-if="isTextInputItem" class="flow-input-area">
+      <div v-else-if="isTextInputItem" :key="currentItem.uid" class="flow-input-area">
         <div class="flow-input-row">
           <input
             ref="inputRef"
@@ -1589,6 +1642,7 @@ defineExpose({
             autocomplete="off"
             autocapitalize="off"
             spellcheck="false"
+            autofocus
           />
           <button
             v-if="!answered"
@@ -1623,7 +1677,7 @@ defineExpose({
             v-if="!showHint"
             class="link-helper-btn"
             type="button"
-            @click="showHint = true"
+            @click="revealHint"
           >
             <i class="pi pi-question-circle"></i>
             <span>{{ $t('flow.showHint') }}</span>
