@@ -16,6 +16,7 @@ import {
   extractExerciseFocusTerms,
   findMatchingGrammarRule,
   findMorphologyHint,
+  formatExerciseQuestionParts,
   highlightFocusWordsInSentence,
   isKnownSynonym,
   splitTranslationEmphasis,
@@ -278,6 +279,18 @@ const currentExerciseQuestion = computed(() => {
   }
   return item.exercise.question;
 });
+
+const exerciseQuestionParts = computed(() =>
+  formatExerciseQuestionParts(currentExerciseQuestion.value, langStore.targetLang),
+);
+
+const exerciseQuestionHasEmphasis = computed(() =>
+  exerciseQuestionParts.value.some((p) => p.bold),
+);
+
+const firstBoldQuestionPartIdx = computed(() =>
+  exerciseQuestionParts.value.findIndex((p) => p.bold),
+);
 
 const expectedAnswerText = computed(() => {
   const item = currentItem.value;
@@ -1336,20 +1349,42 @@ defineExpose({
                 : $t('flow.prompt.exercise')
             }}
           </p>
-          <h3 class="flow-exercise-question">
-            <HintableText
-              v-if="currentItem.exerciseMode === 'choice'"
-              :text="currentExerciseQuestion"
-              :vocabulary="vocabulary"
-              :target-lang="langStore.targetLang"
-              :get-memory-level="getWordLevel"
-              :flow-zone="flowZone"
-              mode="context"
-              :disabled="answered"
-              :pulse-first="showHintOnboarding"
-              @hint-opened="onWordHintOpened"
-            />
-            <template v-else>{{ currentExerciseQuestion }}</template>
+          <h3
+            class="flow-exercise-question"
+            :class="{ 'has-emphasis': exerciseQuestionHasEmphasis }"
+          >
+            <template v-for="(part, pIdx) in exerciseQuestionParts" :key="pIdx">
+              <strong v-if="part.bold" class="eq-focus-phrase">
+                <HintableText
+                  v-if="currentItem.exerciseMode === 'choice'"
+                  :text="part.text"
+                  :vocabulary="vocabulary"
+                  :target-lang="langStore.targetLang"
+                  :get-memory-level="getWordLevel"
+                  :flow-zone="flowZone"
+                  mode="context"
+                  :disabled="answered"
+                  :pulse-first="showHintOnboarding && pIdx === firstBoldQuestionPartIdx"
+                  @hint-opened="onWordHintOpened"
+                />
+                <template v-else>{{ part.text }}</template>
+              </strong>
+              <span v-else class="eq-prompt-text">
+                <HintableText
+                  v-if="currentItem.exerciseMode === 'choice' && !exerciseQuestionHasEmphasis"
+                  :text="part.text"
+                  :vocabulary="vocabulary"
+                  :target-lang="langStore.targetLang"
+                  :get-memory-level="getWordLevel"
+                  :flow-zone="flowZone"
+                  mode="context"
+                  :disabled="answered"
+                  :pulse-first="showHintOnboarding && pIdx === 0"
+                  @hint-opened="onWordHintOpened"
+                />
+                <template v-else>{{ part.text }}</template>
+              </span>
+            </template>
           </h3>
         </template>
 
@@ -2232,6 +2267,16 @@ defineExpose({
   color: var(--text-h);
   margin: 0;
   line-height: 1.45;
+}
+
+.flow-exercise-question.has-emphasis {
+  font-weight: 400;
+  color: var(--text);
+}
+
+.eq-focus-phrase {
+  font-weight: 700;
+  color: var(--text-h);
 }
 
 .cloze-sentence {

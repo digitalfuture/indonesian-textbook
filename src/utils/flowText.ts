@@ -347,6 +347,68 @@ export function extractExerciseFocusTerms(
 }
 
 /**
+ * Formats an exercise prompt so the question wrapper renders in regular weight
+ * and the quoted target-language phrase (or quoted focus phrase when no target
+ * phrase is present) renders in bold without quotation marks.
+ */
+export function formatExerciseQuestionParts(
+  question: string,
+  targetLang: string,
+): SentenceBoldPart[] {
+  if (!question) return [];
+
+  interface QuotedSpan {
+    start: number;
+    end: number;
+    inner: string;
+    isTarget: boolean;
+  }
+
+  const quoteRe = /"([^"]+)"|'([^']+)'|«([^»]+)»/g;
+  const spans: QuotedSpan[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = quoteRe.exec(question)) !== null) {
+    const inner = m[1] ?? m[2] ?? m[3] ?? "";
+    if (!inner.trim()) continue;
+    spans.push({
+      start: m.index,
+      end: m.index + m[0].length,
+      inner,
+      isTarget: matchesTargetLangScript(inner, targetLang),
+    });
+  }
+
+  if (spans.length === 0) {
+    return [{ text: question, bold: false }];
+  }
+
+  const hasTargetSpan = spans.some((s) => s.isTarget);
+  const activeSpans = hasTargetSpan ? spans.filter((s) => s.isTarget) : spans;
+
+  const parts: SentenceBoldPart[] = [];
+  let cursor = 0;
+
+  for (const span of activeSpans) {
+    if (span.start > cursor) {
+      parts.push({ text: question.slice(cursor, span.start), bold: false });
+    }
+    parts.push({ text: span.inner, bold: true });
+    cursor = span.end;
+
+    // Avoid awkward "??" or "!?" after stripping quotes around a phrase ending with ? or !
+    if (/[?!]$/.test(span.inner) && question[cursor] === "?") {
+      cursor += 1;
+    }
+  }
+
+  if (cursor < question.length) {
+    parts.push({ text: question.slice(cursor), bold: false });
+  }
+
+  return parts;
+}
+
+/**
  * Finds the most relevant single grammar keyPoint for the given target word/phrase tokens.
  */
 export function findMatchingGrammarRule(
