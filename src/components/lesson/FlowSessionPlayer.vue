@@ -2013,6 +2013,8 @@ defineExpose({
   color: var(--warning);
   margin-top: 0.14rem;
   flex-shrink: 0;
+  animation: bulbGlow 3.6s ease-in-out infinite;
+  will-change: opacity, filter, transform;
 }
 
 .fb-rule-note {
@@ -2031,6 +2033,32 @@ defineExpose({
   color: var(--warning);
   margin-top: 0.14rem;
   flex-shrink: 0;
+  animation: bulbGlow 3.6s ease-in-out infinite;
+  will-change: opacity, filter, transform;
+}
+
+@keyframes bulbGlow {
+  0%,
+  100% {
+    opacity: 0.42;
+    color: var(--warning);
+    filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0));
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    color: #fde047;
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.85))
+      drop-shadow(0 0 12px rgba(245, 158, 11, 0.45));
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-rule-note i,
+  .fb-rule-note i {
+    animation: none;
+  }
 }
 
 .intro-actions {
