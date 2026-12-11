@@ -656,6 +656,14 @@ export function findMorphologyHint(
   if (!clean || clean.includes(" ")) return null;
 
   if (targetLang === "id") {
+    // 0. Classifiers with se- ("один"): seorang (люди), sebuah (предметы), seekor (животные)
+    if (clean === "seorang" || clean === "sebuah" || clean === "seekor") {
+      return {
+        ruleId: "id_se_classifier",
+        text: "Приставка «se-» (один) + счётное слово: seorang — для людей (ставится перед профессией, как артикль), sebuah — для предметов, seekor — для животных.",
+      };
+    }
+
     // 1. Reduplication: sama-sama, jalan-jalan, siapa-siapa, laki-laki
     const redup = clean.match(/^([a-z]{2,})-\1$/);
     if (redup) {

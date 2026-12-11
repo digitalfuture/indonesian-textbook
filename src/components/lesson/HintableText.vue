@@ -85,6 +85,39 @@ function matchesTargetScript(token: string): boolean {
   return /[a-z]/i.test(token) && !/[а-яё]/i.test(token);
 }
 
+const ID_GRAMMAR_HINTS: Record<string, DictionaryWord> = {
+  seorang: {
+    id: -101,
+    word: "seorang",
+    pronunciation: "/səoraŋ/",
+    translation: "один, счётное слово для людей (ставится перед профессией, на русский не переводится)",
+    category: "number",
+    frequency: 0,
+    examples: [],
+    lessonIds: [],
+  },
+  sebuah: {
+    id: -102,
+    word: "sebuah",
+    pronunciation: "/səbuah/",
+    translation: "один, счётное слово для предметов",
+    category: "number",
+    frequency: 0,
+    examples: [],
+    lessonIds: [],
+  },
+  seekor: {
+    id: -103,
+    word: "seekor",
+    pronunciation: "/səekor/",
+    translation: "один, счётное слово для животных",
+    category: "number",
+    frequency: 0,
+    examples: [],
+    lessonIds: [],
+  },
+};
+
 function lookupWord(token: string): DictionaryWord | null {
   if (!matchesTargetScript(token)) return null;
   const lower = token.toLowerCase();
@@ -93,6 +126,26 @@ function lookupWord(token: string): DictionaryWord | null {
   const { exact, stems } = vocabLookup.value;
   const direct = exact.get(lower);
   if (direct) return direct;
+
+  if (props.targetLang === "id") {
+    const grammarHint = ID_GRAMMAR_HINTS[lower];
+    if (grammarHint) return grammarHint;
+
+    // Possessive / definite suffix -nya fallback (e.g. mobilnya -> mobil + -nya)
+    if (lower.endsWith("nya") && lower.length >= 6) {
+      const rootWord = exact.get(lower.slice(0, -3));
+      if (rootWord) {
+        const primary = splitTranslationEmphasis(rootWord.translation).primary;
+        return {
+          ...rootWord,
+          id: -(1000 + rootWord.id),
+          word: token,
+          translation: `${primary}, его/её/этот (-nya)`,
+          pronunciation: "",
+        };
+      }
+    }
+  }
 
   // Cyrillic inflection lookup (e.g., "книгу" -> "книга")
   if (props.targetLang === "ru" && lower.length >= 4) {
