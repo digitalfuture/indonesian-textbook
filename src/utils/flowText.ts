@@ -135,36 +135,46 @@ export interface SentenceBoldPart {
   bold: boolean;
 }
 
-/**
- * Splits an example sentence into regular text and bold focus-word spans
- * so only the target word(s) of the current exercise stand out visually.
- */
-export function highlightFocusWordsInSentence(
-  sentence: string,
-  focusWords: string[],
-): SentenceBoldPart[] {
-  if (!sentence) return [];
-  const terms = focusWords
-    .flatMap((w) =>
-      w
-        .split(/[/,]/)
-        .map((s) => s.replace(/\([^)]*\)/g, "").trim())
-        .filter((s) => s.length >= 2),
-    )
-    .sort((a, b) => b.length - a.length);
+const RU_IRREGULAR_STEMS: Record<string, string[]> = {
+  хотеть: ["хоч"],
+  хотеться: ["хоч"],
+  знать: ["зна"],
+  писать: ["пиш"],
+  мочь: ["мог", "мож"],
+  бежать: ["бег", "беж"],
+  ехать: ["ед"],
+  поехать: ["поед"],
+  жить: ["жив"],
+  идти: ["ид", "шёл", "шел", "шла", "шли"],
+  прийти: ["пришёл", "пришел", "пришла", "пришли", "прид", "прийд"],
+  взять: ["возьм", "взя"],
+  брать: ["бер", "брал"],
+  быть: ["был", "буд"],
+  дать: ["дай", "дам", "даш", "даст", "дал"],
+  давать: ["да"],
+  вставать: ["вста"],
+  продавать: ["прода"],
+  ложиться: ["лож"],
+  класть: ["клад"],
+  стать: ["стан", "стал"],
+  любить: ["любл"],
+  ждать: ["жд"],
+  плыть: ["плыв"],
+  деньги: ["денег", "деньг"],
+};
 
-  if (terms.length === 0) return [{ text: sentence, bold: false }];
+const ID_VARIANT_ALIASES: Record<string, string[]> = {
+  bapak: ["pak"],
+  ibu: ["bu"],
+  supir: ["sopir"],
+  sopir: ["supir"],
+};
 
-  const patterns: string[] = [];
-  for (const t of terms) {
-    patterns.push(escapeRegExp(t));
-    // Gentle Cyrillic inflection stem support (e.g. "книга" -> "книгу")
-    if (/[а-яё]/i.test(t) && !t.includes(" ") && t.length >= 4) {
-      const stemLen = t.length >= 6 ? t.length - 2 : t.length - 1;
-      patterns.push(`${escapeRegExp(t.slice(0, stemLen))}[\\p{L}]{0,4}`);
-    }
-  }
+const RU_VERB_ENDINGS =
+  "(?:ю|у|и|ишь|ешь|ёшь|ит|ет|ёт|им|ем|ём|ите|ете|ёте|ят|ат|ут|ют|ил|ел|ал|ял|ла|ло|ли|й|йте|ь|ьте|ется|ётся|ится|аюсь|яюсь|уюсь|усь|юсь|иться|аться|еться|ся)?";
 
+function runHighlightRegex(sentence: string, patterns: string[]): SentenceBoldPart[] {
+  if (patterns.length === 0) return [];
   const re = new RegExp(
     `(?<![\\p{L}\\p{N}])(?:${patterns.join("|")})(?![\\p{L}\\p{N}])`,
     "giu",
@@ -173,7 +183,9 @@ export function highlightFocusWordsInSentence(
   const parts: SentenceBoldPart[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
+  let matchedAny = false;
   while ((match = re.exec(sentence)) !== null) {
+    matchedAny = true;
     if (match.index > lastIdx) {
       parts.push({ text: sentence.slice(lastIdx, match.index), bold: false });
     }
@@ -182,11 +194,156 @@ export function highlightFocusWordsInSentence(
     if (match[0].length === 0) break;
   }
 
+  if (!matchedAny) return [];
   if (lastIdx < sentence.length) {
     parts.push({ text: sentence.slice(lastIdx), bold: false });
   }
+  return parts;
+}
 
-  return parts.length > 0 ? parts : [{ text: sentence, bold: false }];
+/**
+ * Splits an example sentence or tip into regular text and bold focus-word spans
+ * so only the target word(s) of the current exercise stand out visually.
+ */
+export function highlightFocusWordsInSentence(
+  sentence: string,
+  focusWords: string[],
+): SentenceBoldPart[] {
+  if (!sentence) return [];
+  const terms = Array.from(
+    new Set(
+      focusWords
+        .flatMap((w) =>
+          w
+            .split(/[/,]/)
+            .map((s) => s.replace(/\([^)]*\)/g, "").trim())
+            .filter((s) => s.length >= 1),
+        ),
+    ),
+  ).sort((a, b) => b.length - a.length);
+
+  if (terms.length === 0) return [{ text: sentence, bold: false }];
+
+  const patterns: string[] = [];
+  for (const t of terms) {
+    patterns.push(escapeRegExp(t));
+    const lower = t.toLowerCase();
+
+    // Known Indonesian spelling/vocative aliases (e.g. supir <-> sopir, bapak -> pak)
+    const idAliases = ID_VARIANT_ALIASES[lower];
+    if (idAliases) {
+      for (const alias of idAliases) {
+        patterns.push(escapeRegExp(alias));
+      }
+    }
+
+    // Gentle Cyrillic inflection & verb conjugation stem support (e.g. "книга" -> "книгу", "говорить" -> "говорю")
+    if (/[а-яё]/i.test(t) && !t.includes(" ") && t.length >= 4) {
+      const stemLen = t.length >= 6 ? t.length - 2 : t.length - 1;
+      patterns.push(`${escapeRegExp(t.slice(0, stemLen))}[\\p{L}]{0,4}`);
+
+      const infMatch = lower.match(/^(.+?)(?:ться|овать|евать|ить|ать|еть|ять|уть|ыть|ти|чь)$/);
+      if (infMatch && infMatch[1].length >= 3) {
+        patterns.push(`${escapeRegExp(infMatch[1])}${RU_VERB_ENDINGS}`);
+      }
+
+      const irregulars = RU_IRREGULAR_STEMS[lower];
+      if (irregulars) {
+        for (const stem of irregulars) {
+          patterns.push(`${escapeRegExp(stem)}${RU_VERB_ENDINGS}`);
+        }
+      }
+    }
+  }
+
+  const primaryParts = runHighlightRegex(sentence, patterns);
+  if (primaryParts.length > 0) return primaryParts;
+
+  // Fallback for Indonesian affixed forms when exact root wasn't found (e.g. "nyanyi" -> "menyanyi", "ajar" -> "mengajar")
+  const affixPatterns: string[] = [];
+  for (const t of terms) {
+    if (/^[a-z-]+$/i.test(t) && t.length >= 4) {
+      const esc = escapeRegExp(t);
+      affixPatterns.push(
+        `(?:me|mem|men|meng|meny|ber|be|bel|ter|pe|pem|pen|peng|peny|per|ke|se|di)?${esc}(?:kan|an|i|nya|lah|kah)?`,
+      );
+      // Nasal consonant assimilation drop for k/p/t/s roots (e.g. tulis -> menulis, pakai -> memakai)
+      if (/^[kpts]/i.test(t) && t.length >= 5) {
+        affixPatterns.push(
+          `(?:mem|men|meng|meny|pem|pen|peng|peny)${escapeRegExp(t.slice(1))}(?:kan|an|i|nya)?`,
+        );
+      }
+    }
+  }
+
+  const fallbackParts = runHighlightRegex(sentence, affixPatterns);
+  return fallbackParts.length > 0 ? fallbackParts : [{ text: sentence, bold: false }];
+}
+
+function matchesTargetLangScript(text: string, targetLang: string): boolean {
+  if (targetLang === "ru") return /[а-яё]/i.test(text);
+  return /[a-z]/i.test(text) && !/[а-яё]/i.test(text);
+}
+
+function addTargetPhraseTerms(out: Set<string>, phrase: string, targetLang: string) {
+  const cleaned = phrase
+    .replace(/^[.,!?;:«»"'()\s]+|[.,!?;:«»"'()\s]+$/g, "")
+    .trim();
+  if (!cleaned || !matchesTargetLangScript(cleaned, targetLang)) return;
+  out.add(cleaned);
+
+  const tokens = cleaned
+    .split(/\s+/)
+    .map((tok) => tok.replace(/^[.,!?;:«»"'()]+|[.,!?;:«»"'()]+$/g, ""))
+    .filter(Boolean);
+  if (tokens.length > 1) {
+    for (const tok of tokens) {
+      if (matchesTargetLangScript(tok, targetLang) && (tok.length >= 2 || targetLang === "ru")) {
+        out.add(tok);
+      }
+    }
+  }
+}
+
+/**
+ * Extracts target-language focus words/phrases from a lesson exercise so
+ * feedback tips consistently highlight the exercise's active word(s).
+ */
+export function extractExerciseFocusTerms(
+  exercise: {
+    question: string;
+    correctAnswer: string | string[];
+    stage2Answer?: string;
+  },
+  targetLang: string,
+): string[] {
+  const terms = new Set<string>();
+
+  if (exercise.stage2Answer) {
+    for (const variant of exercise.stage2Answer.split("|")) {
+      addTargetPhraseTerms(terms, variant, targetLang);
+    }
+  }
+
+  const answers = Array.isArray(exercise.correctAnswer)
+    ? exercise.correctAnswer
+    : [exercise.correctAnswer];
+  for (const ans of answers) {
+    if (ans) addTargetPhraseTerms(terms, ans, targetLang);
+  }
+
+  // For fill-in-the-blank prompts ("___"), highlight only the blank answer(s) above;
+  // for translation/meaning prompts, also include quoted target-language phrases from the question.
+  const isFillBlank = /_{2,}/.test(exercise.question);
+  if (!isFillBlank || terms.size === 0) {
+    const quotedRe = /["'«]([^"'»]+)["'»]/g;
+    let m: RegExpExecArray | null;
+    while ((m = quotedRe.exec(exercise.question)) !== null) {
+      addTargetPhraseTerms(terms, m[1], targetLang);
+    }
+  }
+
+  return Array.from(terms);
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 } from "../../utils/textMatch";
 import {
   cleanFlowTranslation,
+  extractExerciseFocusTerms,
   findMatchingGrammarRule,
   findMorphologyHint,
   highlightFocusWordsInSentence,
@@ -289,6 +290,30 @@ const expectedAnswerText = computed(() => {
     return Array.isArray(ans) ? ans[0] : ans;
   }
   return item.correctOption || item.word?.word || "";
+});
+
+const currentFocusTerms = computed<string[]>(() => {
+  const item = currentItem.value;
+  if (!item) return [];
+  if (item.kind === "word_cloze" && item.cloze) {
+    const blanks = item.cloze.segments
+      .filter((s) => s.type === "blank")
+      .map((s) => s.text);
+    if (item.word?.word) blanks.push(item.word.word);
+    return blanks;
+  }
+  if (item.kind === "lesson_exercise" && item.exercise) {
+    return extractExerciseFocusTerms(item.exercise, langStore.targetLang);
+  }
+  if (item.word?.word) {
+    return [item.word.word];
+  }
+  return [];
+});
+
+const highlightedGrammarTipParts = computed(() => {
+  if (!activeGrammarTip.value) return [];
+  return highlightFocusWordsInSentence(activeGrammarTip.value, currentFocusTerms.value);
 });
 
 const hintText = computed(() => {
@@ -1083,7 +1108,12 @@ defineExpose({
 
           <div v-if="activeGrammarTip" class="inline-rule-note">
             <i class="pi pi-lightbulb"></i>
-            <span>{{ activeGrammarTip }}</span>
+            <span class="rule-note-text">
+              <template v-for="(part, pIdx) in highlightedGrammarTipParts" :key="pIdx">
+                <strong v-if="part.bold" class="ex-focus-word">{{ part.text }}</strong>
+                <span v-else>{{ part.text }}</span>
+              </template>
+            </span>
           </div>
         </template>
 
@@ -1604,7 +1634,9 @@ defineExpose({
             <button
               v-if="currentItem.word"
               class="audio-btn-inline"
+              :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.word) }"
               type="button"
+              :aria-label="$t('listening.playNormal')"
               @click="speak(currentItem.word.word)"
             >
               🔊
@@ -1612,7 +1644,9 @@ defineExpose({
             <button
               v-else-if="currentItem.exerciseMode === 'build' || currentItem.exerciseMode === 'type'"
               class="audio-btn-inline"
+              :class="{ 'is-speaking': isNormalAudioActive(expectedAnswerText) }"
               type="button"
+              :aria-label="$t('listening.playNormal')"
               @click="speak(expectedAnswerText)"
             >
               🔊
@@ -1661,6 +1695,7 @@ defineExpose({
             </span>
             <button
               class="audio-btn-inline"
+              :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.examples[0].sentence) }"
               type="button"
               :aria-label="$t('listening.playNormal')"
               @click="speak(currentItem.word.examples[0].sentence)"
@@ -1674,7 +1709,12 @@ defineExpose({
 
           <p v-if="activeGrammarTip" class="fb-rule-note">
             <i class="pi pi-lightbulb"></i>
-            <span>{{ activeGrammarTip }}</span>
+            <span class="rule-note-text">
+              <template v-for="(part, pIdx) in highlightedGrammarTipParts" :key="pIdx">
+                <strong v-if="part.bold" class="ex-focus-word">{{ part.text }}</strong>
+                <span v-else>{{ part.text }}</span>
+              </template>
+            </span>
           </p>
         </div>
 
@@ -2109,8 +2149,9 @@ defineExpose({
   padding: 0.6rem 0.9rem;
   border-radius: var(--radius-md);
   background: var(--warning-soft);
-  color: var(--text-h);
+  color: var(--text);
   font-size: 0.83rem;
+  font-weight: 400;
   line-height: 1.4;
   text-align: left;
 }
