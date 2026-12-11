@@ -16,6 +16,7 @@ import {
   findMatchingGrammarRule,
   findMorphologyHint,
   highlightFocusWordsInSentence,
+  isKnownSynonym,
   splitTranslationEmphasis,
 } from "../../utils/flowText";
 import {
@@ -69,6 +70,7 @@ const clozeResults = ref<Array<{ isCorrect: boolean; isTypoAccepted: boolean }>>
 const builtTokenIndices = ref<number[]>([]);
 const yellowUsedOnStep = ref(false);
 const textYellowParts = ref<CharHighlightPart[] | null>(null);
+const yellowSynonymHint = ref<{ typed: string; note?: string } | null>(null);
 const clozeYellowParts = ref<Array<CharHighlightPart[] | null>>([]);
 const clozeYellowStates = ref<Array<"green" | "yellow" | "none">>([]);
 const buildYellowPositions = ref<number[]>([]);
@@ -376,6 +378,7 @@ function resolveGrammarTipForItem(item: FlowItem, maxRepeats = 3): string | null
 
 function clearYellowVisuals() {
   textYellowParts.value = null;
+  yellowSynonymHint.value = null;
   clozeYellowParts.value = [];
   clozeYellowStates.value = [];
   buildYellowPositions.value = [];
@@ -658,6 +661,16 @@ function submitText() {
     finishAnswer(true, false);
     return;
   }
+  const expectedCandidates = expectedStr
+    .split(/[|/;]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!yellowUsedOnStep.value && isKnownSynonym(typedAnswer.value, expectedCandidates)) {
+    yellowUsedOnStep.value = true;
+    yellowSynonymHint.value = { typed: typedAnswer.value.trim() };
+    nextTick(() => inputRef.value?.focus());
+    return;
+  }
   if (res.status === "yellow" && !yellowUsedOnStep.value) {
     yellowUsedOnStep.value = true;
     textYellowParts.value = res.parts || null;
@@ -675,12 +688,16 @@ function submitCloze() {
   const blanks = item.cloze.segments.filter((s) => s.type === "blank");
   const evals = blanks.map((seg, idx) => {
     const userVal = clozeAnswers.value[idx] || "";
-    const expectedStr = (
-      seg.acceptedAnswers && seg.acceptedAnswers.length > 0 ? seg.acceptedAnswers : [seg.text]
-    ).join(" | ");
+    const acceptedList =
+      seg.acceptedAnswers && seg.acceptedAnswers.length > 0 ? seg.acceptedAnswers : [seg.text];
+    const expectedStr = acceptedList.join(" | ");
+    const res = evaluateTrafficLightText(userVal, expectedStr);
+    const synonymMatch = res.status === "red" && isKnownSynonym(userVal, acceptedList);
     return {
       seg,
-      res: evaluateTrafficLightText(userVal, expectedStr),
+      userVal,
+      res,
+      synonymMatch,
     };
   });
 
@@ -697,8 +714,8 @@ function submitCloze() {
 
   const canOfferYellow =
     !yellowUsedOnStep.value &&
-    evals.every((e) => e.res.status === "green" || e.res.status === "yellow") &&
-    evals.some((e) => e.res.status === "yellow");
+    evals.every((e) => e.res.status === "green" || e.res.status === "yellow" || e.synonymMatch) &&
+    evals.some((e) => e.res.status === "yellow" || e.synonymMatch);
 
   if (canOfferYellow) {
     yellowUsedOnStep.value = true;
@@ -706,7 +723,16 @@ function submitCloze() {
       e.res.status === "green" ? "green" : "yellow",
     );
     clozeYellowParts.value = evals.map((e) => e.res.parts || null);
-    const firstYellowIdx = evals.findIndex((e) => e.res.status === "yellow");
+    const synEntry = evals.find((e) => e.synonymMatch);
+    yellowSynonymHint.value = synEntry
+      ? {
+          typed: synEntry.userVal.trim(),
+          note: synEntry.seg.registerNote || item.cloze.registerHint,
+        }
+      : null;
+    const firstYellowIdx = evals.findIndex(
+      (e) => e.res.status === "yellow" || e.synonymMatch,
+    );
     if (firstYellowIdx >= 0) {
       nextTick(() => clozeInputRefs.value[firstYellowIdx]?.focus());
     }
@@ -1195,11 +1221,32 @@ defineExpose({
               </span>
             </template>
           </div>
-          <p class="cloze-translation">{{ currentItem.cloze.translation }}</p>
+          <p class="cloze-translation">
+            <span>{{ currentItem.cloze.translation }}</span>
+            <span v-if="currentItem.cloze.registerHint" class="cloze-register-note">
+              ({{ currentItem.cloze.registerHint }})
+            </span>
+          </p>
 
-          <!-- Yellow Traffic-Light Nudge for single-letter typo in cloze -->
+          <!-- Yellow Traffic-Light Nudge for valid synonym or single-letter typo in cloze -->
           <div
-            v-if="!answered && clozeYellowParts.some((p) => p && p.length > 0)"
+            v-if="!answered && yellowSynonymHint"
+            class="yellow-nudge"
+          >
+            <span class="yn-dot" aria-hidden="true"></span>
+            <span class="yn-label">
+              {{
+                yellowSynonymHint.note
+                  ? $t('flow.yellow.synonymWithNote', {
+                      word: yellowSynonymHint.typed,
+                      note: yellowSynonymHint.note,
+                    })
+                  : $t('flow.yellow.synonym', { word: yellowSynonymHint.typed })
+              }}
+            </span>
+          </div>
+          <div
+            v-else-if="!answered && clozeYellowParts.some((p) => p && p.length > 0)"
             class="yellow-nudge"
           >
             <span class="yn-dot" aria-hidden="true"></span>
@@ -1452,7 +1499,7 @@ defineExpose({
             v-model="typedAnswer"
             type="text"
             class="form-input flow-text-input"
-            :class="{ yellow: !answered && Boolean(textYellowParts) }"
+            :class="{ yellow: !answered && Boolean(textYellowParts || yellowSynonymHint) }"
             :disabled="answered"
             :placeholder="$t('flow.typePlaceholder')"
             autocomplete="off"
@@ -1470,7 +1517,13 @@ defineExpose({
           </button>
         </div>
 
-        <div v-if="!answered && textYellowParts" class="yellow-nudge">
+        <div v-if="!answered && yellowSynonymHint" class="yellow-nudge">
+          <span class="yn-dot" aria-hidden="true"></span>
+          <span class="yn-label">
+            {{ $t('flow.yellow.synonym', { word: yellowSynonymHint.typed }) }}
+          </span>
+        </div>
+        <div v-else-if="!answered && textYellowParts" class="yellow-nudge">
           <span class="yn-dot" aria-hidden="true"></span>
           <span class="yn-label">{{ $t('flow.yellow.typo') }}</span>
           <span class="yn-word-chip">
@@ -2226,6 +2279,20 @@ defineExpose({
   color: var(--muted);
   font-weight: 500;
   line-height: 1.45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.cloze-register-note {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 0.08rem 0.5rem;
+  border-radius: 999px;
 }
 
 .cloze-actions {

@@ -512,6 +512,8 @@
   "flow.yellow.reorder": "Kata-katanya sudah benar — ubah urutannya!",
   "flow.yellow.wrongWord": "Hampir! Perbaiki kata yang ditandai kuning",
   "flow.yellow.missingWord": "Hampir! Masih kurang satu kata lagi",
+  "flow.yellow.synonym": "«{word}» juga benar! Coba sinonim lain yang sedang dilatih",
+  "flow.yellow.synonymWithNote": "«{word}» juga benar, tapi di sini dibutuhkan bentuk ({note})",
   "flow.next": "Lanjut",
   "flow.finish": "Lihat Ringkasan",
   "flow.stage.new": "Baru",

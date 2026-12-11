@@ -40,6 +40,71 @@ export interface TranslationEmphasis {
 }
 
 /**
+ * Extracts a parenthetical register/context nuance from a cleaned word translation
+ * (e.g. "я (неформально)" -> "неформально", "мы (включая собеседника)" -> "включая собеседника")
+ * so cloze sentences unambiguously specify which register is expected.
+ */
+export function extractRegisterNote(rawTranslation: string): string | null {
+  const clean = cleanFlowTranslation(rawTranslation);
+  const m = clean.match(/\(([^()]{2,36})\)/);
+  if (!m) return null;
+  return m[1].trim();
+}
+
+const SYNONYM_GROUPS: string[][] = [
+  // Indonesian register / synonym pairs
+  ["saya", "aku"],
+  ["kamu", "anda", "engkau"],
+  ["dia", "beliau"],
+  ["kita", "kami"],
+  ["tidak", "tak"],
+  ["mau", "ingin"],
+  ["bisa", "dapat"],
+  ["kenapa", "mengapa"],
+  ["bagus", "baik"],
+  ["senang", "gembira", "bahagia"],
+  ["tolong", "silakan"],
+  ["pria", "laki-laki"],
+  ["wanita", "perempuan"],
+  ["teman", "kawan", "sahabat"],
+  ["rumah", "tempat tinggal"],
+  ["melihat", "lihat", "menonton"],
+  ["membaca", "baca"],
+  ["menulis", "tulis"],
+  ["membeli", "beli"],
+  // Russian synonym / register pairs
+  ["привет", "здравствуйте"],
+  ["пока", "до свидания"],
+  ["извините", "простите"],
+  ["хорошо", "ладно"],
+  ["ты", "вы"],
+];
+
+/**
+ * Returns true when userInput is a valid synonym / alternative register
+ * for the expected word (e.g. "saya" when practicing "aku").
+ */
+export function isKnownSynonym(userInput: string, expectedWords: string[]): boolean {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/ё/g, "е")
+      .replace(/[^\p{L}\p{N}\s-]/gu, "")
+      .trim();
+  const u = norm(userInput);
+  if (!u) return false;
+  const expSet = new Set(expectedWords.map(norm).filter(Boolean));
+  if (expSet.has(u)) return false;
+
+  for (const group of SYNONYM_GROUPS) {
+    if (group.includes(u) && group.some((g) => expSet.has(g))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Splits a cleaned translation into the main core meaning (bold emphasis)
  * and secondary notes / extra synonyms (regular muted weight).
  * Examples:

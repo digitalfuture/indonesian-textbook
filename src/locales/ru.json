@@ -512,6 +512,8 @@
   "flow.yellow.reorder": "Слова верные — поменяйте порядок!",
   "flow.yellow.wrongWord": "Почти! Поправьте выделенное жёлтым слово",
   "flow.yellow.missingWord": "Почти! Не хватает ещё одного слова",
+  "flow.yellow.synonym": "«{word}» — верный синоним! Попробуйте другое слово",
+  "flow.yellow.synonymWithNote": "«{word}» — верный синоним, но здесь нужна форма ({note})",
   "flow.next": "Дальше",
   "flow.finish": "К итогам",
   "flow.stage.new": "Новое",

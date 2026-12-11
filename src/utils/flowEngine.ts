@@ -1,5 +1,5 @@
 import type { DictionaryWord, Exercise } from "./types";
-import { cleanFlowTranslation } from "./flowText";
+import { cleanFlowTranslation, extractRegisterNote } from "./flowText";
 
 export type FlowItemKind =
   | "word_intro" // Stage 0 (Meet): 2-second micro-card introducing a brand-new word (no blind quiz)
@@ -27,11 +27,13 @@ export interface ClozeSegment {
   blankIndex?: number;
   wordId?: number;
   acceptedAnswers?: string[]; // surface form + base lemma
+  registerNote?: string; // e.g. "неформально", "включая собеседника"
 }
 
 export interface ClozePayload {
   fullSentence: string;
   translation: string;
+  registerHint?: string;
   segments: ClozeSegment[];
   blankCount: number;
   blankWordIds: number[];
@@ -359,6 +361,10 @@ function buildClozePayload(
 
   spans.sort((a, b) => a.start - b.start);
 
+  const wordById = new Map(allVocabulary.map((w) => [w.id, w]));
+  const cleanTr = cleanFlowTranslation(chosen.ex.translation);
+  const notes: string[] = [];
+
   const segments: ClozeSegment[] = [];
   let cursor = 0;
   spans.forEach((sp, idx) => {
@@ -368,12 +374,22 @@ function buildClozePayload(
         text: chosen.ex.sentence.slice(cursor, sp.start),
       });
     }
+    const wObj = wordById.get(sp.wordId);
+    const note = wObj ? extractRegisterNote(wObj.translation) : null;
+    if (
+      note &&
+      !cleanTr.toLowerCase().includes(note.toLowerCase()) &&
+      !notes.includes(note)
+    ) {
+      notes.push(note);
+    }
     segments.push({
       type: "blank",
       text: sp.surface,
       blankIndex: idx,
       wordId: sp.wordId,
       acceptedAnswers: sp.acceptedAnswers,
+      registerNote: note || undefined,
     });
     cursor = sp.end;
   });
@@ -387,7 +403,8 @@ function buildClozePayload(
 
   return {
     fullSentence: chosen.ex.sentence,
-    translation: cleanFlowTranslation(chosen.ex.translation),
+    translation: cleanTr,
+    registerHint: notes.length > 0 ? notes.join(" · ") : undefined,
     segments,
     blankCount: spans.length,
     blankWordIds: spans.map((s) => s.wordId),
