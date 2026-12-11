@@ -1960,6 +1960,7 @@ defineExpose({
 
 .intro-example-box {
   margin: 0.9rem auto 0;
+  width: 100%;
   max-width: 480px;
   padding: 0.7rem 1rem;
   border-radius: var(--radius-md);
@@ -1996,12 +1997,13 @@ defineExpose({
 
 .inline-rule-note {
   margin: 0.75rem auto 0;
-  max-width: 520px;
-  display: inline-flex;
+  width: 100%;
+  max-width: 480px;
+  display: flex;
   align-items: flex-start;
-  gap: 0.45rem;
-  padding: 0.48rem 0.8rem;
-  border-radius: var(--radius-sm);
+  gap: 0.5rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-md);
   background: var(--warning-soft);
   color: var(--text-h);
   font-size: 0.83rem;
