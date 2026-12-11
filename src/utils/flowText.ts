@@ -409,7 +409,22 @@ export function formatExerciseQuestionParts(
 }
 
 /**
+ * Strips parenthetical examples `(...)` and trailing example clauses `: ...`
+ * from a lesson keyPoint so incidental words inside illustrative examples
+ * (e.g. "buku" inside "(Ini buku Ibu?)") never trigger an unrelated rule.
+ */
+function extractRuleSubjectText(kp: string): string {
+  return kp
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/:\s*[^—]+$/, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/**
  * Finds the most relevant single grammar keyPoint for the given target word/phrase tokens.
+ * Matches ONLY against the rule's own subject/definition (never against incidental words
+ * inside parenthetical examples), prioritizing terms in the rule heading before "—".
  */
 export function findMatchingGrammarRule(
   targetTerms: string[],
@@ -434,14 +449,28 @@ export function findMatchingGrammarRule(
   let bestScore = 0;
 
   for (const kp of keyPoints) {
+    const subjectText = extractRuleSubjectText(kp);
+    if (!subjectText) continue;
+
+    const dashIdx = subjectText.indexOf("—");
+    const head = dashIdx >= 0 ? subjectText.slice(0, dashIdx) : subjectText;
+    const body = dashIdx >= 0 ? subjectText.slice(dashIdx + 1) : "";
+
     let score = 0;
     for (const term of cleanTerms) {
-      const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(term)}(?![\\p{L}\\p{N}])`, "iu");
-      if (re.test(kp)) {
-        // Longer / more specific terms score higher than tiny particles
+      const esc = escapeRegExp(term);
+      const wordRe = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "iu");
+      const quotedRe = new RegExp(`['"«]${esc}['"»]`, "iu");
+
+      if (wordRe.test(head)) {
+        score += term.length >= 4 ? 10 : 8;
+      } else if (quotedRe.test(body)) {
+        score += term.length >= 4 ? 6 : 5;
+      } else if (wordRe.test(body)) {
         score += term.length >= 4 ? 3 : 2;
       }
     }
+
     if (score > bestScore) {
       bestScore = score;
       bestPoint = kp;
