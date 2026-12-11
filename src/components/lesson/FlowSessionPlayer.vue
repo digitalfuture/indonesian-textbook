@@ -15,6 +15,7 @@ import {
   cleanFlowTranslation,
   findMatchingGrammarRule,
   findMorphologyHint,
+  highlightFocusWordsInSentence,
   splitTranslationEmphasis,
 } from "../../utils/flowText";
 import {
@@ -1013,7 +1014,18 @@ defineExpose({
 
           <div v-if="currentItem.word.examples?.[0]" class="intro-example-box">
             <div class="intro-ex-top">
-              <span class="intro-ex-sentence">{{ currentItem.word.examples[0].sentence }}</span>
+              <span class="intro-ex-sentence">
+                <template
+                  v-for="(part, pIdx) in highlightFocusWordsInSentence(
+                    currentItem.word.examples[0].sentence,
+                    [currentItem.word.word],
+                  )"
+                  :key="pIdx"
+                >
+                  <strong v-if="part.bold" class="ex-focus-word">{{ part.text }}</strong>
+                  <span v-else>{{ part.text }}</span>
+                </template>
+              </span>
               <button
                 class="audio-btn-inline"
                 type="button"
@@ -1536,10 +1548,24 @@ defineExpose({
           </p>
 
           <p v-if="isClozeItem && currentItem.cloze" class="fb-example">
-            <span class="fb-ex-target">{{ currentItem.cloze.fullSentence }}</span>
+            <span class="fb-ex-target">
+              <template
+                v-for="(part, pIdx) in highlightFocusWordsInSentence(
+                  currentItem.cloze.fullSentence,
+                  currentItem.cloze.segments
+                    .filter((s) => s.type === 'blank')
+                    .map((s) => s.text),
+                )"
+                :key="pIdx"
+              >
+                <strong v-if="part.bold" class="ex-focus-word">{{ part.text }}</strong>
+                <span v-else>{{ part.text }}</span>
+              </template>
+            </span>
             <button
               class="audio-btn-inline"
               type="button"
+              :aria-label="$t('listening.playNormal')"
               @click="speak(currentItem.cloze.fullSentence)"
             >
               🔊
@@ -1548,10 +1574,22 @@ defineExpose({
           </p>
 
           <p v-else-if="currentItem.word?.examples?.[0]" class="fb-example">
-            <span class="fb-ex-target">{{ currentItem.word.examples[0].sentence }}</span>
+            <span class="fb-ex-target">
+              <template
+                v-for="(part, pIdx) in highlightFocusWordsInSentence(
+                  currentItem.word.examples[0].sentence,
+                  [currentItem.word.word],
+                )"
+                :key="pIdx"
+              >
+                <strong v-if="part.bold" class="ex-focus-word">{{ part.text }}</strong>
+                <span v-else>{{ part.text }}</span>
+              </template>
+            </span>
             <button
               class="audio-btn-inline"
               type="button"
+              :aria-label="$t('listening.playNormal')"
               @click="speak(currentItem.word.examples[0].sentence)"
             >
               🔊
@@ -1942,6 +1980,11 @@ defineExpose({
 
 .intro-ex-sentence {
   font-size: 0.96rem;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.ex-focus-word {
   font-weight: 700;
   color: var(--text-h);
 }
@@ -2543,8 +2586,8 @@ defineExpose({
 }
 
 .fb-ex-target {
-  font-weight: 600;
-  color: var(--text-h);
+  font-weight: 400;
+  color: var(--text);
 }
 
 .fb-ex-tr {

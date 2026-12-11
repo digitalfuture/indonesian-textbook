@@ -65,6 +65,65 @@ export function splitTranslationEmphasis(raw: string): TranslationEmphasis {
   return { primary, secondary };
 }
 
+export interface SentenceBoldPart {
+  text: string;
+  bold: boolean;
+}
+
+/**
+ * Splits an example sentence into regular text and bold focus-word spans
+ * so only the target word(s) of the current exercise stand out visually.
+ */
+export function highlightFocusWordsInSentence(
+  sentence: string,
+  focusWords: string[],
+): SentenceBoldPart[] {
+  if (!sentence) return [];
+  const terms = focusWords
+    .flatMap((w) =>
+      w
+        .split(/[/,]/)
+        .map((s) => s.replace(/\([^)]*\)/g, "").trim())
+        .filter((s) => s.length >= 2),
+    )
+    .sort((a, b) => b.length - a.length);
+
+  if (terms.length === 0) return [{ text: sentence, bold: false }];
+
+  const patterns: string[] = [];
+  for (const t of terms) {
+    patterns.push(escapeRegExp(t));
+    // Gentle Cyrillic inflection stem support (e.g. "книга" -> "книгу")
+    if (/[а-яё]/i.test(t) && !t.includes(" ") && t.length >= 4) {
+      const stemLen = t.length >= 6 ? t.length - 2 : t.length - 1;
+      patterns.push(`${escapeRegExp(t.slice(0, stemLen))}[\\p{L}]{0,4}`);
+    }
+  }
+
+  const re = new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${patterns.join("|")})(?![\\p{L}\\p{N}])`,
+    "giu",
+  );
+
+  const parts: SentenceBoldPart[] = [];
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sentence)) !== null) {
+    if (match.index > lastIdx) {
+      parts.push({ text: sentence.slice(lastIdx, match.index), bold: false });
+    }
+    parts.push({ text: match[0], bold: true });
+    lastIdx = match.index + match[0].length;
+    if (match[0].length === 0) break;
+  }
+
+  if (lastIdx < sentence.length) {
+    parts.push({ text: sentence.slice(lastIdx), bold: false });
+  }
+
+  return parts.length > 0 ? parts : [{ text: sentence, bold: false }];
+}
+
 /**
  * Finds the most relevant single grammar keyPoint for the given target word/phrase tokens.
  */

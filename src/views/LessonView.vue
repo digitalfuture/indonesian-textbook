@@ -13,7 +13,7 @@ import FlowSessionPlayer, {
   type CheatSheetContext,
 } from "../components/lesson/FlowSessionPlayer.vue";
 import type { DictionaryWord } from "../utils/types";
-import { cleanFlowTranslation } from "../utils/flowText";
+import { cleanFlowTranslation, highlightFocusWordsInSentence } from "../utils/flowText";
 import AIChatView from "./AIChatView.vue";
 
 const route = useRoute();
@@ -613,7 +613,18 @@ function resetLessonProgress() {
             </div>
             <div class="cs-spot-translation">{{ cleanFlowTranslation(word.translation) }}</div>
             <div v-if="word.examples?.[0]" class="cs-spot-example">
-              <span class="cs-ex-sent">{{ word.examples[0].sentence }}</span>
+              <span class="cs-ex-sent">
+                <template
+                  v-for="(part, pIdx) in highlightFocusWordsInSentence(
+                    word.examples[0].sentence,
+                    [word.word],
+                  )"
+                  :key="pIdx"
+                >
+                  <strong v-if="part.bold" class="cs-ex-focus">{{ part.text }}</strong>
+                  <span v-else>{{ part.text }}</span>
+                </template>
+              </span>
               <button
                 class="audio-btn-inline"
                 type="button"
@@ -1333,7 +1344,12 @@ function resetLessonProgress() {
 }
 
 .cs-ex-sent {
-  font-weight: 600;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.cs-ex-focus {
+  font-weight: 700;
   color: var(--text-h);
 }
 
