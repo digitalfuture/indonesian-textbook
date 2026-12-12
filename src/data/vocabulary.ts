@@ -1532,6 +1532,10 @@ export const vocabulary: DictionaryWord[] = [
     "frequency": 51,
     "examples": [
       {
+        "sentence": "Kami suka nyanyi",
+        "translation": "Мы любим петь"
+      },
+      {
         "sentence": "Dia menyanyi",
         "translation": "Он поёт"
       },
@@ -10148,6 +10152,10 @@ export const vocabulary: DictionaryWord[] = [
     "category": "noun",
     "frequency": 342,
     "examples": [
+      {
+        "sentence": "Bapak saya guru",
+        "translation": "Мой отец — учитель"
+      },
       {
         "sentence": "Terima kasih, Pak!",
         "translation": "Спасибо! (вежливое обращение к мужчине)"

@@ -358,6 +358,21 @@ const expectedAnswerText = computed(() => {
   return item.correctOption || item.word?.word || "";
 });
 
+/** Prefer an example containing the exact word form shown on the card (e.g. "nyanyi", not "menyanyi"). */
+const currentExample = computed(() => {
+  const w = currentItem.value?.word;
+  const list = w?.examples || [];
+  if (!w || list.length === 0) return null;
+  const forms = w.word
+    .split(/[/,]/)
+    .map((s) => s.replace(/\([^)]*\)/g, "").trim())
+    .filter(Boolean)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (forms.length === 0) return list[0];
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${forms.join("|")})(?![\\p{L}\\p{N}])`, "iu");
+  return list.find((ex) => re.test(ex.sentence)) || list[0];
+});
+
 const currentFocusTerms = computed<string[]>(() => {
   const item = currentItem.value;
   if (!item) return [];
@@ -1142,12 +1157,12 @@ defineExpose({
             >{{ splitTranslationEmphasis(currentItem.word.translation).secondary }}</span>
           </div>
 
-          <div v-if="currentItem.word.examples?.[0]" class="intro-example-box">
+          <div v-if="currentExample" class="intro-example-box">
             <div class="intro-ex-top">
               <span class="intro-ex-sentence">
                 <template
                   v-for="(part, pIdx) in highlightFocusWordsInSentence(
-                    currentItem.word.examples[0].sentence,
+                    currentExample.sentence,
                     [currentItem.word.word],
                   )"
                   :key="pIdx"
@@ -1158,16 +1173,16 @@ defineExpose({
               </span>
               <button
                 class="audio-btn-inline"
-                :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.examples[0].sentence) }"
+                :class="{ 'is-speaking': isNormalAudioActive(currentExample.sentence) }"
                 type="button"
                 :aria-label="$t('listening.playNormal')"
-                @click="speak(currentItem.word.examples[0].sentence)"
+                @click="speak(currentExample.sentence)"
               >
                 🔊
               </button>
             </div>
             <div class="intro-ex-translation">
-              {{ cleanFlowTranslation(currentItem.word.examples[0].translation) }}
+              {{ cleanFlowTranslation(currentExample.translation) }}
             </div>
           </div>
 
@@ -1309,7 +1324,14 @@ defineExpose({
                       clozeResults[seg.blankIndex ?? 0] &&
                       !clozeResults[seg.blankIndex ?? 0].isCorrect,
                   }"
-                  :style="{ width: Math.max(seg.text.length + 2.5, 6.5) + 'ch' }"
+                  :style="{
+                    width:
+                      answered &&
+                      clozeResults[seg.blankIndex ?? 0] &&
+                      !clozeResults[seg.blankIndex ?? 0].isCorrect
+                        ? `calc(${Math.max((clozeAnswers[seg.blankIndex ?? 0] || '').length, 1)}ch + 1.15rem)`
+                        : Math.max(seg.text.length + 2.5, 6.5) + 'ch',
+                  }"
                   :disabled="answered"
                   :placeholder="
                     showHint
@@ -1769,11 +1791,11 @@ defineExpose({
             <span class="fb-ex-tr">— {{ cleanFlowTranslation(currentItem.cloze.translation) }}</span>
           </p>
 
-          <p v-else-if="currentItem.word?.examples?.[0]" class="fb-example">
+          <p v-else-if="currentExample && currentItem.word" class="fb-example">
             <span class="fb-ex-target">
               <template
                 v-for="(part, pIdx) in highlightFocusWordsInSentence(
-                  currentItem.word.examples[0].sentence,
+                  currentExample.sentence,
                   [currentItem.word.word],
                 )"
                 :key="pIdx"
@@ -1784,15 +1806,15 @@ defineExpose({
             </span>
             <button
               class="audio-btn-inline"
-              :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.examples[0].sentence) }"
+              :class="{ 'is-speaking': isNormalAudioActive(currentExample.sentence) }"
               type="button"
               :aria-label="$t('listening.playNormal')"
-              @click="speak(currentItem.word.examples[0].sentence)"
+              @click="speak(currentExample.sentence)"
             >
               🔊
             </button>
             <span class="fb-ex-tr">
-              — {{ cleanFlowTranslation(currentItem.word.examples[0].translation) }}
+              — {{ cleanFlowTranslation(currentExample.translation) }}
             </span>
           </p>
 
@@ -2459,14 +2481,22 @@ defineExpose({
 
 .cloze-correction {
   display: inline-block;
-  padding: 0.1rem 0.45rem;
-  border-radius: 6px;
+  box-sizing: border-box;
+  padding: 0.14rem 0.5rem;
+  border-radius: 8px;
   background: var(--option-correct-bg);
-  border: 1px solid var(--option-correct-border);
+  border: 2px solid var(--option-correct-border);
   color: var(--success);
-  font-size: 1.02rem;
-  font-weight: 800;
-  line-height: 1.3;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* Wrong answer chip shrinks to its text so it matches the green correction chip */
+.cloze-inline-input.wrong {
+  min-width: 0;
+  box-shadow: none;
 }
 
 .cloze-translation {

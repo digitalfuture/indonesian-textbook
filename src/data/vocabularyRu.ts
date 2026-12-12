@@ -745,8 +745,8 @@ export const vocabularyRu: DictionaryWord[] = [
     "frequency": 23,
     "examples": [
       {
-        "sentence": "Я говорю",
-        "translation": "Saya berbicara"
+        "sentence": "Я учу русский язык",
+        "translation": "Saya belajar bahasa Rusia"
       },
       {
         "sentence": "Что ты говоришь?",
@@ -1011,6 +1011,10 @@ export const vocabularyRu: DictionaryWord[] = [
     "category": "verb",
     "frequency": 29,
     "examples": [
+      {
+        "sentence": "Это мой дом",
+        "translation": "Ini rumah saya"
+      },
       {
         "sentence": "Я иду домой",
         "translation": "Saya pulang"
@@ -1328,8 +1332,8 @@ export const vocabularyRu: DictionaryWord[] = [
     "frequency": 37,
     "examples": [
       {
-        "sentence": "Я не знаю",
-        "translation": "Saya tidak tahu"
+        "sentence": "Ни один человек не пришёл",
+        "translation": "Tidak ada satu orang pun yang datang"
       },
       {
         "sentence": "Он не пришёл",
@@ -2974,6 +2978,10 @@ export const vocabularyRu: DictionaryWord[] = [
     "category": "noun",
     "frequency": 91,
     "examples": [
+      {
+        "sentence": "У меня есть время",
+        "translation": "Saya punya waktu"
+      },
       {
         "sentence": "Который час?",
         "translation": "Jam berapa?"
@@ -9657,12 +9665,12 @@ export const vocabularyRu: DictionaryWord[] = [
     "frequency": 323,
     "examples": [
       {
-        "sentence": "Пойти",
-        "translation": "Pergi"
+        "sentence": "Мой брат — врач",
+        "translation": "Kakak saya dokter"
       },
       {
-        "sentence": "Врач",
-        "translation": "Dokter"
+        "sentence": "Мне нужен врач",
+        "translation": "Saya butuh dokter"
       }
     ],
     "lessonIds": [
