@@ -2269,7 +2269,11 @@ defineExpose({
 
 .inline-rule-note i {
   color: var(--warning);
-  margin-top: 0.14rem;
+  margin-top: 0;
+  font-size: 1em;
+  height: 1.4em;
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
   animation: bulbGlow 3.6s ease-in-out infinite;
   will-change: opacity, filter, transform;
@@ -2289,7 +2293,11 @@ defineExpose({
 
 .fb-rule-note i {
   color: var(--warning);
-  margin-top: 0.14rem;
+  margin-top: 0;
+  font-size: 1em;
+  height: 1.4em;
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
   animation: bulbGlow 3.6s ease-in-out infinite;
   will-change: opacity, filter, transform;
