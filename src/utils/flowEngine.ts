@@ -859,23 +859,26 @@ function isExerciseWordsReady(
   introducedIds: Set<number>,
   getMemoryLevel: (wordId: number) => number,
   vocabIndex: VocabIndex,
+  lessonWordSet: Set<number>,
   lessonKnownCount: number,
 ): boolean {
   const sentence = extractPrimaryStage2(ex);
   const tokens = tokenizeSentence(sentence);
-  const matchedIds: number[] = [];
+  const lessonMatchedIds: number[] = [];
 
   for (const tok of tokens) {
     const matched = lookupTokenInIndex(tok, vocabIndex);
-    if (matched) matchedIds.push(matched.id);
+    if (matched && lessonWordSet.has(matched.id)) {
+      lessonMatchedIds.push(matched.id);
+    }
   }
 
-  if (matchedIds.length === 0) {
-    // Fallback for grammar-only items without dictionary tokens: unlock once user learned >= 3 lesson words
+  if (lessonMatchedIds.length === 0) {
+    // Exercise relies on grammar or words outside this lesson: unlock once >= 3 lesson words are known/introduced
     return lessonKnownCount + introducedIds.size >= 3;
   }
 
-  return matchedIds.every((id) => getMemoryLevel(id) >= 1 || introducedIds.has(id));
+  return lessonMatchedIds.every((id) => getMemoryLevel(id) >= 1 || introducedIds.has(id));
 }
 
 export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
@@ -947,8 +950,15 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
     ...supportedExercises.filter((e) => !completedExerciseIds.includes(e.id)),
     ...shuffle(supportedExercises.filter((e) => completedExerciseIds.includes(e.id))),
   ];
+  const remainingUncompletedCount = supportedExercises.filter(
+    (e) => !completedExerciseIds.includes(e.id),
+  ).length;
   const targetExCount =
-    focusWords.length === 0 ? Math.min(6, supportedExercises.length) : maxLessonExercises;
+    focusWords.length === 0
+      ? Math.min(6, supportedExercises.length)
+      : unseen.length === 0 && remainingUncompletedCount > maxLessonExercises
+        ? Math.min(5, remainingUncompletedCount)
+        : maxLessonExercises;
   const usedExerciseIds = new Set<number>();
   let exercisesPickedCount = 0;
 
@@ -994,6 +1004,7 @@ export function buildFlowSession(opts: BuildFlowSessionOptions): FlowItem[] {
           introducedSoFar,
           getMemoryLevel,
           vocabIndex,
+          lessonWordSet,
           lessonKnownCount,
         ),
     );

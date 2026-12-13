@@ -31,9 +31,19 @@ const lessons = computed(() => {
       ).length;
       const doneExercises =
         progressStore.lessonProgress(lesson.id)?.completedExercises?.length || 0;
+      const wordIds = lesson.vocabulary || [];
+      const totalWords = wordIds.length;
+      const seenWords = wordIds.filter(
+        (id) => progressStore.getWordMemoryLevel(id) >= 1,
+      ).length;
+      const isCompleted = progressStore.isLessonCompleted(lesson.id);
+      const isInProgress = !isCompleted && (doneExercises > 0 || seenWords > 0);
       return {
         ...lesson,
-        isCompleted: progressStore.isLessonCompleted(lesson.id),
+        isCompleted,
+        isInProgress,
+        seenWords,
+        totalWords,
         doneExercises: Math.min(doneExercises, totalExercises),
         totalExercises,
       };
@@ -296,13 +306,27 @@ const achievementList = [
             <p>{{ lesson.description }}</p>
           </div>
           <div class="lesson-status">
-            <span v-if="lesson.totalExercises > 0" class="lesson-ex-count">
-              {{ lesson.doneExercises }}/{{ lesson.totalExercises }}
+            <span
+              v-if="lesson.totalWords > 0"
+              class="lesson-metric-chip"
+              :class="{ done: lesson.seenWords >= lesson.totalWords }"
+              :title="$t('home.lessonMeta.words', { count: lesson.totalWords })"
+            >
+              <i class="pi pi-book"></i>
+              <span>{{ lesson.seenWords }}/{{ lesson.totalWords }}</span>
+            </span>
+            <span
+              v-if="lesson.totalExercises > 0"
+              class="lesson-metric-chip"
+              :class="{ done: lesson.doneExercises >= lesson.totalExercises }"
+            >
+              <i class="pi pi-check-square"></i>
+              <span>{{ lesson.doneExercises }}/{{ lesson.totalExercises }}</span>
             </span>
             <span v-if="lesson.isCompleted" class="status-pill success">
               {{ $t('common.completed') }}
             </span>
-            <span v-else-if="lesson.doneExercises > 0" class="status-pill active">
+            <span v-else-if="lesson.isInProgress" class="status-pill active">
               {{ $t('home.dashboard.inProgress') }}
             </span>
             <span v-else class="status-pill neutral">
@@ -724,10 +748,27 @@ section h2 {
   flex-shrink: 0;
 }
 
-.lesson-ex-count {
-  font-size: 0.82rem;
+.lesson-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--muted);
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.lesson-metric-chip i {
+  font-size: 0.74rem;
+}
+
+.lesson-metric-chip.done {
+  color: var(--success);
+  border-color: rgba(34, 197, 94, 0.32);
+  background: var(--success-soft);
 }
 
 .status-pill {

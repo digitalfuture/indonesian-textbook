@@ -39,9 +39,25 @@ const visibleLessons = computed(() => {
       const totalExercises = allExercises.value.filter(
         (e) => e.lessonId === lesson.id,
       ).length;
-      const doneExercises = lp?.completedExercises?.length || 0;
+      const doneExercises = Math.min(
+        lp?.completedExercises?.length || 0,
+        totalExercises,
+      );
+      const wordIds = lesson.vocabulary || [];
+      const wordCount = wordIds.length;
+      const seenWords = wordIds.filter(
+        (id) => progressStore.getWordMemoryLevel(id) >= 1,
+      ).length;
       const isCompleted = progressStore.isLessonCompleted(lesson.id);
-      const isInProgress = !isCompleted && (doneExercises > 0 || !!lp?.currentStep);
+      const isInProgress =
+        !isCompleted && (doneExercises > 0 || seenWords > 0 || !!lp?.currentStep);
+      const totalUnits = wordCount + totalExercises;
+      const doneUnits = seenWords + doneExercises;
+      const progressPercent = isCompleted
+        ? 100
+        : totalUnits > 0
+          ? Math.min(99, Math.round((doneUnits / totalUnits) * 100))
+          : 0;
 
       return {
         ...lesson,
@@ -49,7 +65,9 @@ const visibleLessons = computed(() => {
         isInProgress,
         doneExercises,
         totalExercises,
-        wordCount: lesson.vocabulary?.length || 0,
+        wordCount,
+        seenWords,
+        progressPercent,
         currentStep: lp?.currentStep || "exercises",
       };
     });
@@ -353,18 +371,19 @@ function navigateTo(path: string) {
                   <i class="pi pi-clock"></i> {{ $t('home.lessonMeta.minutes', { count: lesson.estimatedTime }) }}
                 </span>
                 <span v-if="lesson.wordCount > 0" class="meta-chip">
-                  <i class="pi pi-book"></i> {{ lesson.wordCount }}
+                  <i class="pi pi-book"></i>
+                  {{ lesson.seenWords > 0 ? `${lesson.seenWords}/${lesson.wordCount}` : lesson.wordCount }}
                 </span>
                 <span v-if="lesson.totalExercises > 0" class="meta-chip">
                   <i class="pi pi-check-square"></i> {{ lesson.doneExercises }}/{{ lesson.totalExercises }}
                 </span>
               </div>
 
-              <div v-if="lesson.totalExercises > 0 && (lesson.doneExercises > 0 || lesson.isCompleted)" class="lesson-bar">
+              <div v-if="(lesson.totalExercises > 0 || lesson.wordCount > 0) && (lesson.progressPercent > 0 || lesson.isCompleted)" class="lesson-bar">
                 <div
                   class="lesson-bar-fill"
                   :class="{ done: lesson.isCompleted }"
-                  :style="{ width: lesson.isCompleted ? '100%' : Math.round((lesson.doneExercises / lesson.totalExercises) * 100) + '%' }"
+                  :style="{ width: lesson.progressPercent + '%' }"
                 ></div>
               </div>
             </article>

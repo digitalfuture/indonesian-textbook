@@ -406,10 +406,13 @@ const hintText = computed(() => {
     .join(" ");
 });
 
+const isLessonFullyCompleted = computed(() =>
+  progressStore.isLessonRequirementsMet(props.lessonId),
+);
+
 const shouldAdvanceToNextLesson = computed(() => {
   if (!props.hasNextLesson) return false;
-  if (props.lessonWordIds.length === 0) return true;
-  return lessonMemorySummary.value.unseen === 0;
+  return isLessonFullyCompleted.value;
 });
 
 function scrollToCardTop() {
@@ -908,7 +911,9 @@ function continueFromIntro() {
     scrollToCardTop();
   } else {
     sessionDone.value = true;
-    progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
+    if (isLessonFullyCompleted.value) {
+      progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
+    }
     emit("session-finished");
     scrollToCardTop();
   }
@@ -930,7 +935,9 @@ function nextStep() {
     scrollToCardTop();
   } else {
     sessionDone.value = true;
-    progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
+    if (isLessonFullyCompleted.value) {
+      progressStore.completeLesson(props.lessonId, Math.max(20, accuracyPct.value));
+    }
     emit("session-finished");
     scrollToCardTop();
   }

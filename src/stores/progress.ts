@@ -14,6 +14,8 @@ import {
 } from "../utils/storage";
 import { lessons as lessonsId } from "../data/lessons";
 import { lessonsRu } from "../data/lessonsRu";
+import { exercises as exercisesId } from "../data/exercises";
+import { exercisesRu } from "../data/exercisesRu";
 import { vocabulary as vocabularyId } from "../data/vocabulary";
 import { vocabularyRu } from "../data/vocabularyRu";
 import { useLanguageStore } from "./language";
@@ -34,6 +36,7 @@ export const useProgressStore = defineStore("progress", () => {
   function replaceProgress(next: UserProgress) {
     progress.value = next;
     syncLearnedWordsFromLessons();
+    reconcileLessonCompletions();
     checkAchievements();
     saveProgress(progress.value);
   }
@@ -42,6 +45,7 @@ export const useProgressStore = defineStore("progress", () => {
   function init() {
     progress.value = getOrCreateProgress();
     syncLearnedWordsFromLessons();
+    reconcileLessonCompletions();
     checkAchievements();
     isInitialized.value = true;
   }
@@ -91,6 +95,92 @@ export const useProgressStore = defineStore("progress", () => {
     const allLessons = langStore.targetLang === "id" ? lessonsId : lessonsRu;
     const lesson = allLessons.find((l) => l.id === lessonId);
     return lesson?.vocabulary || [];
+  }
+
+  function getLessonExercises(lessonId: number): number[] {
+    const langStore = useLanguageStore();
+    const allEx = langStore.targetLang === "id" ? exercisesId : exercisesRu;
+    return allEx.filter((e) => e.lessonId === lessonId).map((e) => e.id);
+  }
+
+  /**
+   * Returns true only when ALL vocabulary words of the lesson have been practiced
+   * (memoryLevel >= 1) AND all lesson exercises are completed.
+   * For Lesson 17 (AI chat with no static words/exercises), falls back to saved flag.
+   */
+  function isLessonRequirementsMet(lessonId: number): boolean {
+    const wordIds = getLessonWords(lessonId);
+    const exerciseIds = getLessonExercises(lessonId);
+    if (wordIds.length === 0 && exerciseIds.length === 0) {
+      return Boolean(progress.value.lessons[lessonId]?.isCompleted);
+    }
+
+    const wordsReady = wordIds.every((id) => getWordMemoryLevel(id) >= 1);
+    if (!wordsReady) return false;
+
+    const doneIds = progress.value.lessons[lessonId]?.completedExercises || [];
+    return exerciseIds.every((id) => doneIds.includes(id));
+  }
+
+  /**
+   * Reconciles stored lesson completion flags against real word & exercise progress
+   * so partially finished lessons are never shown as "Completed".
+   */
+  function reconcileLessonCompletions() {
+    const langStore = useLanguageStore();
+    const allLessons = langStore.targetLang === "id" ? lessonsId : lessonsRu;
+    let changed = false;
+
+    for (const lesson of allLessons) {
+      const wordIds = lesson.vocabulary || [];
+      const exerciseIds = getLessonExercises(lesson.id);
+      if (wordIds.length === 0 && exerciseIds.length === 0) continue;
+
+      const met = isLessonRequirementsMet(lesson.id);
+      const saved = progress.value.lessons[lesson.id];
+
+      if (saved?.isCompleted && !met) {
+        progress.value.lessons[lesson.id] = {
+          ...saved,
+          isCompleted: false,
+          completedAt: undefined,
+        };
+        changed = true;
+      } else if (!saved?.isCompleted && met) {
+        progress.value.lessons[lesson.id] = {
+          ...saved,
+          completedExercises: saved?.completedExercises || [],
+          score: saved?.score || 0,
+          isCompleted: true,
+          completedAt: saved?.completedAt || new Date().toISOString(),
+        };
+        changed = true;
+      }
+    }
+
+    const actualCompletedCount = Object.values(progress.value.lessons).filter(
+      (l) => l.isCompleted,
+    ).length;
+
+    if (progress.value.statistics.lessonsCompleted !== actualCompletedCount) {
+      progress.value = updateStatistics(progress.value, {
+        lessonsCompleted: actualCompletedCount,
+      });
+      changed = true;
+    }
+
+    // Keep "first_lesson" achievement consistent if no lessons are genuinely completed yet
+    if (actualCompletedCount === 0) {
+      const idx = progress.value.achievements.findIndex((a) => a.id === "first_lesson");
+      if (idx >= 0) {
+        progress.value.achievements.splice(idx, 1);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      persist(false);
+    }
   }
 
   function syncLearnedWordsFromLessons() {
@@ -236,6 +326,12 @@ export const useProgressStore = defineStore("progress", () => {
 
     // Обновляем серию
     progress.value = updateStreak(progress.value);
+
+    // Если все слова и все упражнения урока выполнены — автоматически завершаем урок
+    if (!progress.value.lessons[lessonId]?.isCompleted && isLessonRequirementsMet(lessonId)) {
+      completeLesson(lessonId, 0);
+      return;
+    }
 
     persist();
   }
@@ -749,6 +845,9 @@ export const useProgressStore = defineStore("progress", () => {
     const imported = importProgress(jsonString);
     if (imported) {
       progress.value = imported;
+      syncLearnedWordsFromLessons();
+      reconcileLessonCompletions();
+      checkAchievements();
       persist();
       return true;
     }
@@ -856,6 +955,7 @@ export const useProgressStore = defineStore("progress", () => {
     completeLesson,
     uncompleteLesson,
     resetLessonProgress,
+    isLessonRequirementsMet,
     setLessonStep,
     completeExercise,
     markWordAsLearned,
