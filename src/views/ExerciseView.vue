@@ -230,18 +230,29 @@ function restartCurrentSession() {
   <div class="exercise-view fade-in">
     <!-- PRACTICE HUB -->
     <template v-if="activeMode === 'hub'">
-      <header class="hub-header">
-        <h1>{{ $t('practice.hubTitle') }}</h1>
-        <p class="hub-subtitle">{{ $t('exercise.description.' + langStore.targetLang) }}</p>
-      </header>
+      <header class="hub-hero">
+        <div class="hub-hero-main">
+          <h1>{{ $t('practice.hubTitle') }}</h1>
+          <p class="hub-subtitle">{{ $t('exercise.description.' + langStore.targetLang) }}</p>
+          <div class="hub-stats-row">
+            <span v-if="dueWordsCount > 0" class="hub-stat-chip teal">
+              <i class="pi pi-clone"></i>
+              {{ $t('practice.flashcardsTitle') }}: <strong>{{ dueWordsCount }}</strong>
+            </span>
+            <span v-if="mistakeExercises.length > 0" class="hub-stat-chip danger">
+              <i class="pi pi-exclamation-circle"></i>
+              {{ $t('practice.mistakesTitle') }}: <strong>{{ mistakeExercises.length }}</strong>
+            </span>
+          </div>
+        </div>
 
-      <!-- Primary Interactive Trainers -->
-      <section class="quick-modes-grid">
-        <!-- Daily / Smart Mix -->
-        <button class="mode-card featured" @click="startSmartReview" type="button">
-          <div class="mode-icon indigo"><i class="pi pi-sparkles"></i></div>
-          <div class="mode-body">
+        <!-- Right Hero Card: Daily / Smart Mix (matching Home dashboard hero) -->
+        <button class="mode-card featured hub-featured-card" @click="startSmartReview" type="button">
+          <div class="mode-top-row">
+            <div class="mode-icon indigo"><i class="pi pi-sparkles"></i></div>
             <span class="mode-tag">{{ $t('practice.smartTag') }}</span>
+          </div>
+          <div class="mode-body">
             <h3>{{ $t('practice.smartTitle') }}</h3>
             <p>{{ $t('practice.smartDesc') }}</p>
           </div>
@@ -249,6 +260,10 @@ function restartCurrentSession() {
             {{ $t('practice.start10') }} <i class="pi pi-arrow-right"></i>
           </span>
         </button>
+      </header>
+
+      <!-- Secondary Interactive Trainers -->
+      <section class="quick-modes-grid">
 
         <!-- Petrov Matrix Infinite Trainer (Indonesian) -->
         <button
@@ -382,104 +397,180 @@ function restartCurrentSession() {
     </template>
 
     <!-- ACTIVE PRACTICE SESSION -->
-    <template v-else>
-      <div class="session-topbar">
+    <div v-else class="session-layout">
+      <aside class="session-topbar">
         <button class="back-btn" @click="backToHub" type="button">
           <i class="pi pi-arrow-left"></i>
           <span>{{ $t('practice.backToHub') }}</span>
         </button>
 
-        <span class="session-pill">
-          <template v-if="activeMode === 'lesson' && selectedLessonId">
-            {{ $t('lesson.header.number', { id: selectedLessonId }) }}: {{ $t('lesson.title.' + selectedLessonId) }}
-          </template>
-          <template v-else-if="activeMode === 'smart'">
-            {{ $t('practice.smartTitle') }}
-          </template>
-          <template v-else-if="activeMode === 'mistakes'">
-            {{ $t('practice.mistakesTitle') }}
-          </template>
-          <template v-else-if="activeMode === 'matrix'">
-            {{ $t('matrix.title') }}
-          </template>
-          <template v-else-if="activeMode === 'listening'">
-            {{ $t('listening.title') }}
-          </template>
-          <template v-else>
-            {{ $t('practice.blitzTitle') }}
-          </template>
-        </span>
-      </div>
+        <div class="session-sidebar-info">
+          <span class="session-pill">
+            <template v-if="activeMode === 'lesson' && selectedLessonId">
+              {{ $t('lesson.header.number', { id: selectedLessonId }) }}: {{ $t('lesson.title.' + selectedLessonId) }}
+            </template>
+            <template v-else-if="activeMode === 'smart'">
+              {{ $t('practice.smartTitle') }}
+            </template>
+            <template v-else-if="activeMode === 'mistakes'">
+              {{ $t('practice.mistakesTitle') }}
+            </template>
+            <template v-else-if="activeMode === 'matrix'">
+              {{ $t('matrix.title') }}
+            </template>
+            <template v-else-if="activeMode === 'listening'">
+              {{ $t('listening.title') }}
+            </template>
+            <template v-else>
+              {{ $t('practice.blitzTitle') }}
+            </template>
+          </span>
+        </div>
+      </aside>
 
-      <PetrovMatrixTrainer v-if="activeMode === 'matrix'" />
-      <ListeningTrainer v-else-if="activeMode === 'listening'" />
+      <div class="session-main">
+        <PetrovMatrixTrainer v-if="activeMode === 'matrix'" />
+        <ListeningTrainer v-else-if="activeMode === 'listening'" />
 
-      <main class="exercise-content" v-else-if="activeExercises.length > 0">
-        <ExercisePlayer :exercises="activeExercises" :lessonId="selectedLessonId">
-          <template #completion>
-            <div class="completion-card fade-in">
-              <div class="completion-icon"><i class="pi pi-trophy"></i></div>
-              <h2>{{ $t('exercise.completion.title') }}</h2>
-              <p>{{ $t('exercise.completion.message') }}</p>
-              <div class="completion-actions">
-                <button class="btn btn-primary" @click="restartCurrentSession" type="button">
-                  <i class="pi pi-refresh"></i>
-                  <span>{{ $t('practice.anotherRound') }}</span>
-                </button>
-                <button class="btn btn-outline" @click="backToHub" type="button">
-                  {{ $t('practice.backToHub') }}
-                </button>
-                <button
-                  v-if="selectedLessonId && selectedLessonId < 16"
-                  class="btn btn-secondary"
-                  @click="router.push(`${base}/lesson/${selectedLessonId + 1}`)"
-                  type="button"
-                >
-                  {{ $t('exercise.completion.nextLesson') }}
-                </button>
+        <main class="exercise-content" v-else-if="activeExercises.length > 0">
+          <ExercisePlayer :exercises="activeExercises" :lessonId="selectedLessonId">
+            <template #completion>
+              <div class="completion-card fade-in">
+                <div class="completion-icon"><i class="pi pi-trophy"></i></div>
+                <h2>{{ $t('exercise.completion.title') }}</h2>
+                <p>{{ $t('exercise.completion.message') }}</p>
+                <div class="completion-actions">
+                  <button class="btn btn-primary" @click="restartCurrentSession" type="button">
+                    <i class="pi pi-refresh"></i>
+                    <span>{{ $t('practice.anotherRound') }}</span>
+                  </button>
+                  <button class="btn btn-outline" @click="backToHub" type="button">
+                    {{ $t('practice.backToHub') }}
+                  </button>
+                  <button
+                    v-if="selectedLessonId && selectedLessonId < 16"
+                    class="btn btn-secondary"
+                    @click="router.push(`${base}/lesson/${selectedLessonId + 1}`)"
+                    type="button"
+                  >
+                    {{ $t('exercise.completion.nextLesson') }}
+                  </button>
+                </div>
               </div>
-            </div>
-          </template>
-        </ExercisePlayer>
-      </main>
+            </template>
+          </ExercisePlayer>
+        </main>
 
-      <div v-else class="empty-state content-card">
-        <h2>{{ $t('exercise.empty.title') }}</h2>
-        <p>{{ $t('exercise.empty.message') }}</p>
-        <button class="btn btn-primary" @click="backToHub" type="button">
-          {{ $t('practice.backToHub') }}
-        </button>
+        <div v-else class="empty-state content-card">
+          <h2>{{ $t('exercise.empty.title') }}</h2>
+          <p>{{ $t('exercise.empty.message') }}</p>
+          <button class="btn btn-primary" @click="backToHub" type="button">
+            {{ $t('practice.backToHub') }}
+          </button>
+        </div>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .exercise-view {
-  max-width: 980px;
+  max-width: 1140px;
   margin: 0 auto;
 }
 
-.hub-header {
-  text-align: center;
-  margin-bottom: 2rem;
+.hub-hero {
+  display: grid;
+  grid-template-columns: 1.15fr 0.95fr;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.45rem 1.7rem;
+  margin-bottom: 1.35rem;
+  border-radius: var(--radius-xl);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
 }
 
-.hub-header h1 {
-  margin-bottom: 0.4rem;
+.hub-hero::before {
+  content: "";
+  position: absolute;
+  top: -90px;
+  right: -70px;
+  width: 280px;
+  height: 280px;
+  background: radial-gradient(circle, var(--primary-soft-strong) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.hub-hero-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.5rem;
+}
+
+.hub-hero-main h1 {
+  font-size: 1.85rem;
+  line-height: 1.15;
+  margin: 0;
 }
 
 .hub-subtitle {
   color: var(--muted);
-  font-size: 1rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
   margin: 0;
+  max-width: 520px;
+}
+
+.hub-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.hub-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.hub-stat-chip.teal i,
+.hub-stat-chip.teal strong {
+  color: var(--translation-color);
+}
+
+.hub-stat-chip.danger i,
+.hub-stat-chip.danger strong {
+  color: var(--danger);
+}
+
+.hub-featured-card {
+  position: relative;
+  z-index: 1;
+  padding: 1.15rem 1.25rem;
+  gap: 0.65rem;
+  background: var(--bg-subtle);
 }
 
 .quick-modes-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1rem;
-  margin-bottom: 2.5rem;
+  margin-bottom: 2.2rem;
 }
 
 .mode-card {
@@ -678,13 +769,62 @@ function restartCurrentSession() {
   border-radius: 999px;
 }
 
+.session-layout {
+  display: flex;
+  flex-direction: column;
+}
+
+.session-main {
+  min-width: 0;
+}
+
 .session-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.1rem;
+}
+
+.session-sidebar-info {
+  display: flex;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .session-layout {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .session-topbar {
+    position: sticky;
+    top: 1rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.85rem;
+    padding: 1.1rem;
+    margin-bottom: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .session-topbar .back-btn {
+    align-self: flex-start;
+    margin-left: -0.45rem;
+  }
+
+  .session-pill {
+    display: inline-block;
+    border-radius: var(--radius-md);
+    padding: 0.45rem 0.7rem;
+    line-height: 1.35;
+  }
 }
 
 .back-btn {
@@ -758,6 +898,21 @@ function restartCurrentSession() {
 }
 
 @media (max-width: 900px) {
+  .hub-hero {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    padding: 1.15rem;
+  }
+
+  .hub-hero-main {
+    align-items: center;
+    text-align: center;
+  }
+
+  .hub-stats-row {
+    justify-content: center;
+  }
+
   .quick-modes-grid {
     grid-template-columns: repeat(2, 1fr);
   }

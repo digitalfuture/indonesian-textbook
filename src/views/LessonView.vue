@@ -48,6 +48,11 @@ const lessonWords = computed(() => {
 });
 
 const lessonWordIds = computed(() => lesson.value?.vocabulary || []);
+const lessonMemorySummary = computed(() =>
+  lessonWordIds.value.length > 0
+    ? progressStore.getMemorySummary(lessonWordIds.value)
+    : null,
+);
 const previewExamples = computed(() => (lesson.value?.content.examples || []).slice(0, 3));
 const showCheatSheet = ref(false);
 const showFullTheory = ref(false);
@@ -437,6 +442,7 @@ function resetLessonProgress() {
       :exerciseCount="lessonExercises.length"
       :compact="true"
       :currentStep="currentStep"
+      :memorySummary="lessonMemorySummary"
       @navigate="navigateLesson"
       @back-to-course="backToCourse"
       @toggle-step="goToStep"
@@ -831,8 +837,27 @@ function resetLessonProgress() {
 
 <style scoped>
 .lesson-view {
-  max-width: 920px;
+  max-width: 1140px;
   margin: 0 auto;
+}
+
+@media (min-width: 1024px) {
+  .lesson-view {
+    display: grid;
+    grid-template-columns: 268px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .lesson-view > :deep(.lesson-header) {
+    position: sticky;
+    top: 1rem;
+    margin-bottom: 0;
+  }
+
+  .lesson-content {
+    min-width: 0;
+  }
 }
 
 .step-card-header {

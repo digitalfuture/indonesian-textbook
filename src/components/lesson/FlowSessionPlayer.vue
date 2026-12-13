@@ -1930,8 +1930,15 @@ defineExpose({
 
 <style scoped>
 .flow-player {
-  max-width: 720px;
+  max-width: 820px;
   margin: 0 auto;
+}
+
+@media (min-width: 1024px) {
+  .flow-player {
+    max-width: 100%;
+    margin: 0;
+  }
 }
 
 .flow-card {

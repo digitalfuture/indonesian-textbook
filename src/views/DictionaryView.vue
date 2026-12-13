@@ -721,74 +721,132 @@ onUnmounted(() => {
 
 <template>
   <div class="dictionary-view fade-in">
-    <header class="dictionary-header">
-      <h1>{{ $t('dictionary.title') }}</h1>
-      <p class="dictionary-description">
-        {{ $t('dictionary.description.' + langStore.targetLang) }}
-      </p>
+    <header class="dictionary-hero">
+      <div class="dict-hero-main">
+        <h1>{{ $t('dictionary.title') }}</h1>
+        <p class="dictionary-description">
+          {{ $t('dictionary.description.' + langStore.targetLang) }}
+        </p>
 
-      <div v-if="viewMode !== 'thematic'" class="dictionary-stats">
-        <div class="stat-pill-box">
-          <span class="stat-value">{{ stats.total }}</span>
-          <span class="stat-label">{{ $t('dictionary.stats.coreTotal') }}</span>
+        <div v-if="viewMode !== 'thematic'" class="dictionary-stats">
+          <div class="stat-pill-box">
+            <span class="stat-value">{{ stats.total }}</span>
+            <span class="stat-label">{{ $t('dictionary.stats.coreTotal') }}</span>
+          </div>
+          <div class="stat-pill-box">
+            <span class="stat-value teal">{{ stats.learned }}</span>
+            <span class="stat-label">{{ $t('dictionary.stats.learned') }}</span>
+          </div>
+          <div class="stat-pill-box">
+            <span class="stat-value amber">{{ stats.favorite }}</span>
+            <span class="stat-label">{{ $t('dictionary.stats.favorite') }}</span>
+          </div>
         </div>
-        <div class="stat-pill-box">
-          <span class="stat-value teal">{{ stats.learned }}</span>
-          <span class="stat-label">{{ $t('dictionary.stats.learned') }}</span>
-        </div>
-        <div class="stat-pill-box">
-          <span class="stat-value amber">{{ stats.favorite }}</span>
-          <span class="stat-label">{{ $t('dictionary.stats.favorite') }}</span>
+
+        <div v-else class="dictionary-stats">
+          <div class="stat-pill-box">
+            <span class="stat-value">{{ thematicDictionaries.length }}</span>
+            <span class="stat-label">{{ $t('dictionary.stats.themesCount') }}</span>
+          </div>
+          <div class="stat-pill-box">
+            <span class="stat-value">{{ totalThematicStats.total }}</span>
+            <span class="stat-label">{{ $t('dictionary.stats.thematicTotal') }}</span>
+          </div>
+          <div class="stat-pill-box">
+            <span class="stat-value teal">{{ totalThematicStats.learned }}</span>
+            <span class="stat-label">{{ $t('dictionary.stats.learned') }}</span>
+          </div>
         </div>
       </div>
 
-      <div v-else class="dictionary-stats">
-        <div class="stat-pill-box">
-          <span class="stat-value">{{ thematicDictionaries.length }}</span>
-          <span class="stat-label">{{ $t('dictionary.stats.themesCount') }}</span>
+      <!-- Right Panel: Mode Switcher + Contextual Quick Search / Controls -->
+      <div class="dict-hero-panel">
+        <div class="view-mode-toggle">
+          <button
+            class="mode-btn"
+            :class="{ active: viewMode === 'list' }"
+            @click="setViewMode('list')"
+            type="button"
+          >
+            <i class="pi pi-list"></i>
+            <span>{{ $t('dictionary.modes.coreShort', { count: stats.total }) }}</span>
+          </button>
+          <button
+            class="mode-btn"
+            :class="{ active: viewMode === 'flashcards' }"
+            @click="setViewMode('flashcards')"
+            type="button"
+          >
+            <i class="pi pi-clone"></i>
+            <span>{{ $t('dictionary.modes.flashcardsShort') }}</span>
+          </button>
+          <button
+            class="mode-btn"
+            :class="{ active: viewMode === 'thematic' }"
+            @click="setViewMode('thematic')"
+            type="button"
+          >
+            <i class="pi pi-th-large"></i>
+            <span>{{ $t('dictionary.modes.thematicShort') }}</span>
+            <span class="mode-count-pill">{{ thematicDictionaries.length }}</span>
+          </button>
         </div>
-        <div class="stat-pill-box">
-          <span class="stat-value">{{ totalThematicStats.total }}</span>
-          <span class="stat-label">{{ $t('dictionary.stats.thematicTotal') }}</span>
+
+        <!-- Contextual quick search for List mode -->
+        <div v-if="viewMode === 'list'" class="search-box hero-search-box">
+          <i class="pi pi-search search-icon"></i>
+          <input
+            v-model="searchQuery"
+            type="text"
+            :placeholder="$t('dictionary.search')"
+            class="form-input search-with-icon"
+          />
+          <button
+            v-if="searchQuery"
+            class="clear-btn"
+            @click="searchQuery = ''"
+            type="button"
+          >
+            <i class="pi pi-times"></i>
+          </button>
         </div>
-        <div class="stat-pill-box">
-          <span class="stat-value teal">{{ totalThematicStats.learned }}</span>
-          <span class="stat-label">{{ $t('dictionary.stats.learned') }}</span>
+
+        <!-- Contextual global search for Thematic overview -->
+        <div v-else-if="viewMode === 'thematic' && !activeTheme" class="search-box hero-search-box">
+          <i class="pi pi-search search-icon"></i>
+          <input
+            v-model="thematicGlobalSearch"
+            type="text"
+            class="form-input search-with-icon"
+            :placeholder="$t('dictionary.thematic.searchAll')"
+          />
+          <button
+            v-if="thematicGlobalSearch"
+            class="clear-btn"
+            @click="thematicGlobalSearch = ''"
+            type="button"
+          >
+            <i class="pi pi-times"></i>
+          </button>
+        </div>
+
+        <!-- Compact info bar for active Thematic dictionary -->
+        <p v-else-if="viewMode === 'thematic' && activeTheme" class="dict-panel-note">
+          {{ $t('dictionary.thematic.subtitle') }}
+        </p>
+
+        <!-- Compact summary bar for Flashcards mode -->
+        <div v-else class="dict-panel-fc-bar">
+          <span class="dict-panel-note">
+            {{ $t('dictionary.flashcards.progress', { current: sessionQueue.length > 0 ? flashcardIndex + 1 : 0, total: sessionQueue.length }) }}
+          </span>
+          <button class="btn btn-outline btn-sm" @click="shuffleFlashcards" type="button">
+            <i class="pi pi-sync"></i>
+            <span>{{ $t('dictionary.flashcards.shuffle') }}</span>
+          </button>
         </div>
       </div>
     </header>
-
-    <!-- Mode Switcher -->
-    <div class="view-mode-toggle">
-      <button
-        class="mode-btn"
-        :class="{ active: viewMode === 'list' }"
-        @click="setViewMode('list')"
-        type="button"
-      >
-        <i class="pi pi-list"></i>
-        <span>{{ $t('dictionary.modes.coreShort', { count: stats.total }) }}</span>
-      </button>
-      <button
-        class="mode-btn"
-        :class="{ active: viewMode === 'flashcards' }"
-        @click="setViewMode('flashcards')"
-        type="button"
-      >
-        <i class="pi pi-clone"></i>
-        <span>{{ $t('dictionary.modes.flashcardsShort') }}</span>
-      </button>
-      <button
-        class="mode-btn"
-        :class="{ active: viewMode === 'thematic' }"
-        @click="setViewMode('thematic')"
-        type="button"
-      >
-        <i class="pi pi-th-large"></i>
-        <span>{{ $t('dictionary.modes.thematicShort') }}</span>
-        <span class="mode-count-pill">{{ thematicDictionaries.length }}</span>
-      </button>
-    </div>
 
     <!-- ================= THEMATIC DICTIONARIES MODE ================= -->
     <section
@@ -798,32 +856,6 @@ onUnmounted(() => {
     >
       <!-- Overview of all 9 thematic dictionaries -->
       <template v-if="!activeTheme">
-        <div class="thematic-intro-bar">
-          <div>
-            <p class="thematic-subtitle">{{ $t('dictionary.thematic.subtitle') }}</p>
-            <span class="thematic-total-pill">
-              {{ $t('dictionary.thematic.allThemesTotal', totalThematicStats) }}
-            </span>
-          </div>
-          <div class="search-box thematic-search-box">
-            <i class="pi pi-search search-icon"></i>
-            <input
-              v-model="thematicGlobalSearch"
-              type="text"
-              class="form-input search-with-icon"
-              :placeholder="$t('dictionary.thematic.searchAll')"
-            />
-            <button
-              v-if="thematicGlobalSearch"
-              class="clear-btn"
-              @click="thematicGlobalSearch = ''"
-              type="button"
-            >
-              <i class="pi pi-times"></i>
-            </button>
-          </div>
-        </div>
-
         <!-- Global search matches across themes -->
         <div v-if="thematicGlobalSearch.trim()" class="thematic-search-results">
           <div v-if="thematicGlobalMatches.length === 0" class="no-results content-card">
@@ -1536,17 +1568,7 @@ onUnmounted(() => {
 
     <!-- ================= LIST MODE ================= -->
     <section v-else class="list-section fade-in">
-      <div class="controls-card">
-        <div class="search-box">
-          <i class="pi pi-search search-icon"></i>
-          <input
-            v-model="searchQuery"
-            type="text"
-            :placeholder="$t('dictionary.search')"
-            class="form-input search-with-icon"
-          />
-        </div>
-
+      <div class="controls-card compact-filters-card">
         <div class="filters-row">
           <select
             v-model="selectedLesson"
@@ -1842,42 +1864,80 @@ onUnmounted(() => {
 
 <style scoped>
 .dictionary-view {
-  max-width: 960px;
+  max-width: 1140px;
   margin: 0 auto;
   overflow-x: clip;
 }
 
-.dictionary-header {
-  text-align: center;
-  margin-bottom: 1.5rem;
+.dictionary-hero {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.35rem 1.6rem;
+  margin-bottom: 1.15rem;
+  border-radius: var(--radius-xl);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.dictionary-hero::before {
+  content: "";
+  position: absolute;
+  top: -90px;
+  right: -70px;
+  width: 280px;
+  height: 280px;
+  background: radial-gradient(circle, var(--primary-soft-strong) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.dict-hero-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.45rem;
+}
+
+.dict-hero-main h1 {
+  font-size: 1.8rem;
+  line-height: 1.15;
+  margin: 0;
 }
 
 .dictionary-description {
   color: var(--muted);
-  margin-bottom: 1.25rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  margin: 0 0 0.25rem;
 }
 
 .dictionary-stats {
-  display: inline-flex;
-  gap: 0.75rem;
+  display: flex;
+  gap: 0.55rem;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .stat-pill-box {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.45rem;
-  padding: 0.45rem 1rem;
+  gap: 0.4rem;
+  padding: 0.32rem 0.78rem;
   border-radius: 999px;
-  background: var(--bg-card);
+  background: var(--bg-subtle);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-xs);
 }
 
 .stat-value {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   font-weight: 700;
   color: var(--primary);
 }
@@ -1886,34 +1946,72 @@ onUnmounted(() => {
 .stat-value.amber { color: var(--warning); }
 
 .stat-label {
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: var(--muted);
+}
+
+.dict-hero-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
 }
 
 .view-mode-toggle {
   display: flex;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.3rem;
+  justify-content: stretch;
+  gap: 0.3rem;
+  padding: 0.26rem;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 999px;
-  width: fit-content;
-  margin: 0 auto 1.75rem;
+  width: 100%;
+  margin: 0;
   box-shadow: var(--shadow-xs);
+}
+
+.view-mode-toggle .mode-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 0.48rem 0.75rem;
+  white-space: nowrap;
+}
+
+.hero-search-box .form-input {
+  background: var(--bg-card);
+}
+
+.dict-panel-note {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.dict-panel-fc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
 }
 
 .mode-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.55rem 1.25rem;
+  gap: 0.42rem;
+  padding: 0.52rem 1.05rem;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--muted);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   cursor: pointer;
   transition: all 0.18s ease;
 }
@@ -1925,15 +2023,31 @@ onUnmounted(() => {
 }
 
 /* Controls */
+@media (max-width: 960px) {
+  .dictionary-hero {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .dict-hero-main {
+    align-items: center;
+    text-align: center;
+  }
+
+  .dictionary-stats {
+    justify-content: center;
+  }
+}
+
 .controls-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 1.1rem;
-  margin-bottom: 1rem;
+  padding: 0.75rem 0.95rem;
+  margin-bottom: 0.9rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.65rem;
   box-shadow: var(--shadow-xs);
 }
 
@@ -3266,12 +3380,36 @@ onUnmounted(() => {
     font-size: 0.76rem;
   }
 
+  .dictionary-hero {
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+    padding: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .dict-hero-main {
+    align-items: center;
+    text-align: center;
+  }
+
+  .dict-hero-main h1 {
+    font-size: 1.45rem;
+  }
+
+  .dictionary-stats {
+    justify-content: center;
+  }
+
+  .dict-hero-panel {
+    padding: 0.75rem;
+  }
+
   .view-mode-toggle {
     width: 100%;
     max-width: 100%;
     gap: 0.2rem;
     padding: 0.25rem;
-    margin-bottom: 1.2rem;
+    margin-bottom: 0;
     box-sizing: border-box;
   }
 

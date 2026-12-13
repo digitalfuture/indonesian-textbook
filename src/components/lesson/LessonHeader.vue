@@ -2,6 +2,13 @@
 import type { PropType } from "vue";
 import type { Lesson } from "../../utils/types";
 
+export interface LessonMemoryInfo {
+  mastered: number;
+  inProgress: number;
+  unseen: number;
+  total: number;
+}
+
 defineProps({
   lesson: { type: Object as PropType<Lesson | null>, required: true },
   prevLesson: { type: Object as PropType<Lesson | null>, required: false },
@@ -11,6 +18,7 @@ defineProps({
   exerciseCount: { type: Number, default: 0 },
   compact: { type: Boolean, default: false },
   currentStep: { type: String as PropType<"exercises" | "theory">, default: "exercises" },
+  memorySummary: { type: Object as PropType<LessonMemoryInfo | null>, default: null },
 });
 
 const emit = defineEmits<{
@@ -26,7 +34,7 @@ function goToLesson(id?: number) {
 
 <template>
   <header class="lesson-header" :class="{ 'is-compact': compact }" v-if="lesson">
-    <!-- Compact single-line header during Flow Practice so the full card fits in 1 screen -->
+    <!-- Compact single-line bar on mobile/tablet; sticky sidebar card on desktop (>=1024px) -->
     <div v-if="compact" class="lesson-compact-bar">
       <div class="compact-left">
         <button
@@ -38,10 +46,42 @@ function goToLesson(id?: number) {
           <i class="pi pi-arrow-left"></i>
           <span class="back-link-text">{{ $t('lesson.backToCourse') }}</span>
         </button>
-        <span class="lesson-pill">
-          {{ $t('lesson.header.number', { id: lesson.id }) }}
-        </span>
-        <span class="compact-title">{{ lesson.title }}</span>
+
+        <div class="compact-identity">
+          <div class="compact-pill-row">
+            <span class="lesson-pill">
+              {{ $t('lesson.header.number', { id: lesson.id }) }}
+            </span>
+            <span v-if="isCompleted" class="completed-pill desktop-only-pill">
+              <i class="pi pi-check-circle"></i>
+            </span>
+          </div>
+          <span class="compact-title">{{ lesson.title }}</span>
+          <p v-if="lesson.description" class="sidebar-desc">{{ lesson.description }}</p>
+        </div>
+      </div>
+
+      <!-- Desktop sidebar lesson mastery progress -->
+      <div
+        v-if="memorySummary && memorySummary.total > 0"
+        class="sidebar-memory-box"
+      >
+        <div class="sm-row">
+          <span class="sm-label">{{ $t('flow.summary.mastered') }}</span>
+          <strong class="sm-val">{{ memorySummary.mastered }} / {{ memorySummary.total }}</strong>
+        </div>
+        <div class="sm-track">
+          <div
+            class="sm-fill"
+            :style="{
+              width: Math.min(100, Math.round((memorySummary.mastered / memorySummary.total) * 100)) + '%',
+            }"
+          ></div>
+        </div>
+        <div class="sm-pills">
+          <span class="sm-chip in-prog">{{ $t('flow.summary.inProgress') }}: {{ memorySummary.inProgress }}</span>
+          <span class="sm-chip unseen">{{ $t('flow.summary.remaining') }}: {{ memorySummary.unseen }}</span>
+        </div>
       </div>
 
       <div class="lesson-nav-arrows">
@@ -53,22 +93,24 @@ function goToLesson(id?: number) {
           <i :class="currentStep === 'exercises' ? 'pi pi-book' : 'pi pi-bolt'"></i>
           <span>{{ $t(currentStep === 'exercises' ? 'flow.stepReviewTheory' : 'flow.stepPractice') }}</span>
         </button>
-        <button
-          v-if="prevLesson"
-          class="btn btn-outline btn-sm"
-          @click="goToLesson(prevLesson.id)"
-          type="button"
-        >
-          {{ $t('lesson.header.previous', { id: prevLesson.id }) }}
-        </button>
-        <button
-          v-if="nextLesson"
-          class="btn btn-outline btn-sm"
-          @click="goToLesson(nextLesson.id)"
-          type="button"
-        >
-          {{ $t('lesson.header.next', { id: nextLesson.id }) }}
-        </button>
+        <div class="lesson-prev-next">
+          <button
+            v-if="prevLesson"
+            class="btn btn-outline btn-sm"
+            @click="goToLesson(prevLesson.id)"
+            type="button"
+          >
+            {{ $t('lesson.header.previous', { id: prevLesson.id }) }}
+          </button>
+          <button
+            v-if="nextLesson"
+            class="btn btn-outline btn-sm"
+            @click="goToLesson(nextLesson.id)"
+            type="button"
+          >
+            {{ $t('lesson.header.next', { id: nextLesson.id }) }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -172,6 +214,33 @@ function goToLesson(id?: number) {
   gap: 0.55rem;
   min-width: 0;
   flex: 1;
+}
+
+.compact-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.compact-pill-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.desktop-only-pill,
+.sidebar-desc,
+.sidebar-memory-box {
+  display: none;
+}
+
+.lesson-prev-next {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .compact-title {
@@ -326,6 +395,140 @@ function goToLesson(id?: number) {
 .objective-chip i {
   font-size: 0.72rem;
   color: var(--translation-color);
+}
+
+@media (min-width: 1024px) {
+  .lesson-header.is-compact {
+    margin-bottom: 0;
+  }
+
+  .lesson-compact-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.95rem;
+    padding: 1.15rem;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .compact-left {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.7rem;
+  }
+
+  .compact-left .back-link {
+    align-self: flex-start;
+    padding: 0.25rem 0.45rem;
+    margin-left: -0.45rem;
+    font-size: 0.85rem;
+  }
+
+  .compact-identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.42rem;
+  }
+
+  .desktop-only-pill {
+    display: inline-flex;
+    padding: 0.22rem 0.45rem;
+  }
+
+  .compact-title {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    line-height: 1.28;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: initial;
+  }
+
+  .sidebar-desc {
+    display: block;
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.48;
+    color: var(--muted);
+  }
+
+  .sidebar-memory-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.72rem 0.8rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .sm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  .sm-val {
+    color: var(--text-h);
+    font-weight: 700;
+  }
+
+  .sm-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .sm-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primary-gradient);
+    transition: width 0.35s ease;
+  }
+
+  .sm-pills {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+
+  .sm-chip.in-prog {
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .lesson-nav-arrows {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .step-switch-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .lesson-prev-next {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .lesson-prev-next .btn {
+    width: 100%;
+    justify-content: center;
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+  }
 }
 
 @media (max-width: 768px) {
