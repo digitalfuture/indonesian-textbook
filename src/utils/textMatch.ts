@@ -19,6 +19,23 @@ export function normalizeAnswer(s: string): string {
   }
 }
 
+/**
+ * Lenient normalization for typed answers: hyphens/dashes are treated as spaces so
+ * "sama-sama", "sama sama" and "Sama – sama" are all equivalent (and so are
+ * "kupu-kupu" / "kupu kupu"). Not used for word-bank tokens (they stay atomic).
+ */
+export function normalizeLoose(s: string): string {
+  return normalizeAnswer((s || "").replace(/[-\u2010-\u2015]/g, " "));
+}
+
+/** True when strings differ only by spaces/hyphens, e.g. "samasama" vs "sama-sama". */
+function equalIgnoringSeparators(userInput: string, expected: string): boolean {
+  if (!/[-\u2010-\u2015\s]/.test(expected)) return false;
+  const strip = (s: string) => normalizeLoose(s).replace(/\s+/g, "");
+  const u = strip(userInput);
+  return u.length > 0 && u === strip(expected);
+}
+
 export function levenshteinDistance(a: string, b: string): number {
   if (a === b) return 0;
   if (!a.length) return b.length;
@@ -51,7 +68,7 @@ export function evaluateTextAnswer(
   userInput: string,
   expectedRaw: string,
 ): AnswerCheckResult {
-  const userNorm = normalizeAnswer(userInput);
+  const userNorm = normalizeLoose(userInput);
   const candidates = expectedRaw
     .split(/[|/;]/)
     .map((s) => s.trim())
@@ -61,16 +78,16 @@ export function evaluateTextAnswer(
     return { isCorrect: false, isTypoAccepted: false, matchedExpected: candidates[0] || expectedRaw };
   }
 
-  // 1. Exact normalized match
+  // 1. Exact normalized match (hyphen == space)
   for (const cand of candidates) {
-    if (normalizeAnswer(cand) === userNorm) {
+    if (normalizeLoose(cand) === userNorm || equalIgnoringSeparators(userInput, cand)) {
       return { isCorrect: true, isTypoAccepted: false, matchedExpected: cand };
     }
   }
 
   // 2. Soft typo tolerance (1 edit for >= 5 chars, 2 edits for >= 14 chars)
   for (const cand of candidates) {
-    const candNorm = normalizeAnswer(cand);
+    const candNorm = normalizeLoose(cand);
     const maxDist = candNorm.length >= 14 ? 2 : candNorm.length >= 5 ? 1 : 0;
     if (maxDist > 0 && levenshteinDistance(userNorm, candNorm) <= maxDist) {
       return { isCorrect: true, isTypoAccepted: true, matchedExpected: cand };
@@ -174,7 +191,7 @@ export function evaluateTrafficLightText(
   userInput: string,
   expectedRaw: string,
 ): TextTrafficLightResult {
-  const userNorm = normalizeAnswer(userInput);
+  const userNorm = normalizeLoose(userInput);
   const candidates = expectedRaw
     .split(/[|/;]/)
     .map((s) => s.trim())
@@ -184,9 +201,9 @@ export function evaluateTrafficLightText(
     return { status: "red", matchedExpected: candidates[0] || expectedRaw };
   }
 
-  // 1. Exact match -> green
+  // 1. Exact match -> green (hyphen == space, so "sama sama" == "sama-sama")
   for (const cand of candidates) {
-    if (normalizeAnswer(cand) === userNorm) {
+    if (normalizeLoose(cand) === userNorm || equalIgnoringSeparators(userInput, cand)) {
       return { status: "green", matchedExpected: cand };
     }
   }
@@ -194,7 +211,7 @@ export function evaluateTrafficLightText(
   // 2. Single-typo near miss (yellow)
   const userWords = userNorm.split(" ");
   for (const cand of candidates) {
-    const candNorm = normalizeAnswer(cand);
+    const candNorm = normalizeLoose(cand);
     const candWords = candNorm.split(" ");
     if (userWords.length !== candWords.length) continue;
 
