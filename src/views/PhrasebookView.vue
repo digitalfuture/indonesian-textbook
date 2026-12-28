@@ -3,6 +3,7 @@ import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useLanguageStore } from "../stores/language";
 import { useSpeech } from "../composables/useSpeech";
+import CharacterAvatar from "../components/common/CharacterAvatar.vue";
 import {
   phraseCategories,
   phrasesId,
@@ -552,7 +553,15 @@ function playWholeDialogue(dialogue: DialogueItem) {
             @click="toggleDialogueExpand(d.id)"
           >
             <div class="snippet-line">
-              <span class="snippet-speaker">{{ d.lines[0]?.avatar }} {{ langStore.interfaceLang === 'ru' ? (d.lines[0]?.speakerRoleRu || d.lines[0]?.speaker) : (d.lines[0]?.speakerRoleId || d.lines[0]?.speaker) }}:</span>
+              <span class="snippet-speaker">
+                <CharacterAvatar
+                  v-if="d.lines[0]"
+                  :role="d.lines[0].speakerRoleRu || d.lines[0].speakerRoleId"
+                  :fallback-speaker="d.lines[0].speaker"
+                  :size="22"
+                />
+                <span>{{ langStore.interfaceLang === 'ru' ? (d.lines[0]?.speakerRoleRu || d.lines[0]?.speaker) : (d.lines[0]?.speakerRoleId || d.lines[0]?.speaker) }}:</span>
+              </span>
               <span class="snippet-text">«{{ d.lines[0]?.text }}»</span>
             </div>
             <div class="snippet-expand-prompt">
@@ -608,8 +617,24 @@ function playWholeDialogue(dialogue: DialogueItem) {
                 }
               ]"
             >
-              <div class="speaker-avatar" :title="langStore.interfaceLang === 'ru' ? (line.speakerRoleRu || line.speaker) : (line.speakerRoleId || line.speaker)">
-                {{ line.avatar || (line.speaker === 'A' ? '👤' : '👥') }}
+              <div
+                class="speaker-avatar"
+                :class="{ 'is-active': playingDialogueId === d.id && currentPlayingLineIndex === lidx }"
+              >
+                <CharacterAvatar
+                  :role="line.speakerRoleRu || line.speakerRoleId"
+                  :fallback-speaker="line.speaker"
+                  :mood="
+                    playingDialogueId === d.id && currentPlayingLineIndex === lidx
+                      ? 'happy'
+                      : waitingUserTurn && isLineHiddenForUser(d, lidx, line.speaker)
+                        ? 'thinking'
+                        : 'neutral'
+                  "
+                  :speaking="playingDialogueId === d.id && currentPlayingLineIndex === lidx && !waitingUserTurn"
+                  :size="44"
+                  :label="langStore.interfaceLang === 'ru' ? (line.speakerRoleRu || line.speaker) : (line.speakerRoleId || line.speaker)"
+                />
               </div>
 
               <div
@@ -1295,6 +1320,9 @@ function playWholeDialogue(dialogue: DialogueItem) {
 }
 
 .snippet-speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
   font-weight: 600;
   color: var(--text-h);
 }
@@ -1337,16 +1365,14 @@ function playWholeDialogue(dialogue: DialogueItem) {
 }
 
 .speaker-avatar {
-  font-size: 1.4rem;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  background: var(--code-bg);
-  border: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .chat-bubble {
