@@ -556,9 +556,11 @@ function playWholeDialogue(dialogue: DialogueItem) {
               <span class="snippet-speaker">
                 <CharacterAvatar
                   v-if="d.lines[0]"
+                  variant="portrait"
+                  :dialogue-id="d.id"
                   :role="d.lines[0].speakerRoleRu || d.lines[0].speakerRoleId"
                   :fallback-speaker="d.lines[0].speaker"
-                  :size="22"
+                  :size="26"
                 />
                 <span>{{ langStore.interfaceLang === 'ru' ? (d.lines[0]?.speakerRoleRu || d.lines[0]?.speaker) : (d.lines[0]?.speakerRoleId || d.lines[0]?.speaker) }}:</span>
               </span>
@@ -622,8 +624,11 @@ function playWholeDialogue(dialogue: DialogueItem) {
                 :class="{ 'is-active': playingDialogueId === d.id && currentPlayingLineIndex === lidx }"
               >
                 <CharacterAvatar
+                  variant="full"
+                  :dialogue-id="d.id"
                   :role="line.speakerRoleRu || line.speakerRoleId"
                   :fallback-speaker="line.speaker"
+                  :flip="line.speaker === 'B'"
                   :mood="
                     playingDialogueId === d.id && currentPlayingLineIndex === lidx
                       ? 'happy'
@@ -632,7 +637,7 @@ function playWholeDialogue(dialogue: DialogueItem) {
                         : 'neutral'
                   "
                   :speaking="playingDialogueId === d.id && currentPlayingLineIndex === lidx && !waitingUserTurn"
-                  :size="44"
+                  :size="104"
                   :label="langStore.interfaceLang === 'ru' ? (line.speakerRoleRu || line.speaker) : (line.speakerRoleId || line.speaker)"
                 />
               </div>
@@ -1349,30 +1354,37 @@ function playWholeDialogue(dialogue: DialogueItem) {
 .chat-bubble-row {
   display: flex;
   gap: 0.75rem;
-  align-items: flex-start;
+  align-items: flex-end;
   transition: all 0.25s ease;
 }
 
 .chat-bubble-row.speaker-a {
   align-self: flex-start;
-  max-width: 88%;
+  max-width: 90%;
 }
 
 .chat-bubble-row.speaker-b {
   align-self: flex-end;
   flex-direction: row-reverse;
-  max-width: 88%;
+  max-width: 90%;
 }
 
 .speaker-avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  min-width: 56px;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   flex-shrink: 0;
-  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .speaker-avatar {
+    min-width: 44px;
+  }
+
+  .speaker-avatar :deep(.char-sprite.variant-full) {
+    height: 82px !important;
+  }
 }
 
 .chat-bubble {
@@ -1385,11 +1397,11 @@ function playWholeDialogue(dialogue: DialogueItem) {
 }
 
 .speaker-a .chat-bubble {
-  border-top-left-radius: 2px;
+  border-bottom-left-radius: 4px;
 }
 
 .speaker-b .chat-bubble {
-  border-top-right-radius: 2px;
+  border-bottom-right-radius: 4px;
   background: var(--primary-soft);
   border-color: var(--primary-soft-strong);
 }
