@@ -1,18 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { resolveCharacterId, type CharacterId } from "../../utils/characters";
 
-export type CharacterId =
-  | "ivan"
-  | "anna"
-  | "siti"
-  | "putri"
-  | "budi"
-  | "ari"
-  | "ratna"
-  | "hendra"
-  | "tokek"
-  | "misha";
-
+export type { CharacterId };
 export type CharacterMood = "neutral" | "happy" | "thinking";
 
 const props = withDefaults(
@@ -36,63 +26,6 @@ const props = withDefaults(
     size: 96,
   },
 );
-
-const ALLOWED_IDS: CharacterId[] = [
-  "ivan",
-  "anna",
-  "siti",
-  "putri",
-  "budi",
-  "ari",
-  "ratna",
-  "hendra",
-  "tokek",
-  "misha",
-];
-
-// Explicit varied pairings for each dialogue so the whole cast shines naturally
-const DIALOGUE_CAST: Record<string, { A: CharacterId; B: CharacterId }> = {
-  "d-greeting": { A: "ivan", B: "siti" },
-  "d-cafe": { A: "anna", B: "ratna" },
-  "d-market": { A: "anna", B: "ratna" },
-  "d-direction": { A: "ivan", B: "budi" },
-  "d-taxi": { A: "ivan", B: "ari" },
-  "d-hotel": { A: "anna", B: "siti" },
-  "d-doctor": { A: "ivan", B: "hendra" },
-  "d-greeting-ru": { A: "budi", B: "anna" },
-  "d-cafe-ru": { A: "budi", B: "ivan" },
-  "d-direction-ru": { A: "siti", B: "ivan" },
-};
-
-function resolveCharacterId(
-  char?: string,
-  role?: string,
-  dialogueId?: string,
-  speaker?: string,
-): CharacterId {
-  const c = (char || "").toLowerCase();
-  if (ALLOWED_IDS.includes(c as CharacterId)) return c as CharacterId;
-
-  if (dialogueId && DIALOGUE_CAST[dialogueId]) {
-    return speaker === "B" ? DIALOGUE_CAST[dialogueId].B : DIALOGUE_CAST[dialogueId].A;
-  }
-
-  const r = (role || "").toLowerCase();
-  if (/иван|ivan|пассажир|penumpang|пациент|pasien/.test(r)) return "ivan";
-  if (/анна|anna|покупател|pembeli|гость|pelanggan|tamu/.test(r)) return "anna";
-  if (/сити|siti|администратор|resepsionis/.test(r)) return "siti";
-  if (/путри|putri|школьн|учени|siswa|anak/.test(r)) return "putri";
-  if (/буди|budi|прохож|warga/.test(r)) return "budi";
-  if (/ари|ari|водител|supir|sopir/.test(r)) return "ari";
-  if (/ратна|ratna|продавец|penjual|официант|pelayan|повар|koki|мама|ibu/.test(r)) return "ratna";
-  if (/хендра|hendra|фармацевт|apoteker|врач|доктор|dokter|учитель|guru|pak\b|bapak/.test(r)) {
-    return "hendra";
-  }
-  if (/токе|tokek|геккон/.test(r)) return "tokek";
-  if (/миша|misha|медвед/.test(r)) return "misha";
-
-  return speaker === "B" ? "siti" : "ivan";
-}
 
 const ACCENT_BG: Record<CharacterId, { bg: string; ring: string; headY: string }> = {
   ivan: { bg: "#DBEAFE", ring: "#3B82F6", headY: "10%" },

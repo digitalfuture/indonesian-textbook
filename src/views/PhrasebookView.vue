@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useLanguageStore } from "../stores/language";
 import { useSpeech } from "../composables/useSpeech";
 import CharacterAvatar from "../components/common/CharacterAvatar.vue";
+import { getCharacterGender, resolveCharacterId } from "../utils/characters";
 import {
   phraseCategories,
   phrasesId,
@@ -90,7 +91,7 @@ function revealRoleLine(d: DialogueItem, lineIdx: number, line: DialogueLine, au
   if (autoContinue && playingDialogueId.value === d.id && waitingUserTurn.value) {
     waitingUserTurn.value = false;
     speak(line.text, {
-      gender: getLineGender(line),
+      gender: getLineGender(d.id, line),
       onEnd: () => {
         if (playingDialogueId.value !== d.id) return;
         dialogueTimeout = setTimeout(() => {
@@ -99,7 +100,7 @@ function revealRoleLine(d: DialogueItem, lineIdx: number, line: DialogueLine, au
       },
     });
   } else {
-    speakLine(line);
+    speakLine(d.id, line);
   }
 }
 
@@ -226,31 +227,21 @@ function playPhrase(phrase: string) {
   speak(phrase);
 }
 
-function getLineGender(line: DialogueLine): "male" | "female" {
+function getLineGender(dialogueId: string, line: DialogueLine): "male" | "female" {
   if (line.gender) return line.gender;
-  const role = `${line.speakerRoleRu || ""} ${line.speakerRoleId || ""} ${line.speaker || ""}`.toLowerCase();
-  if (
-    /\b(иван|ivan|mas|мужчина|парень|budi|буди|павел|dmitry|дедушка|папа|отец|супруг|водитель|supir|пешеход|гость|турист|прохожий|клиент|пациент|официант|pelayan|pelanggan|turis|warga|penjual|mas)\b/i.test(
-      role,
-    )
-  ) {
-    return "male";
-  }
-  if (
-    /\b(сити|siti|bu|ibu|женщина|девушка|девочка|anna|анна|elena|tatyana|мама|мать|супруга|аптекарь|apoteker|resepsionis|администратор|сестра|дочь|взрослая|продавщица)\b/i.test(
-      role,
-    )
-  ) {
-    return "female";
-  }
-  // Default alternating speakers A (male) and B (female)
-  return line.speaker === "A" ? "male" : "female";
+  const charId = resolveCharacterId(
+    undefined,
+    line.speakerRoleRu || line.speakerRoleId,
+    dialogueId,
+    line.speaker,
+  );
+  return getCharacterGender(charId);
 }
 
-function speakLine(line: DialogueLine) {
+function speakLine(dialogueId: string, line: DialogueLine) {
   stopDialogueAudio();
   speak(line.text, {
-    gender: getLineGender(line),
+    gender: getLineGender(dialogueId, line),
   });
 }
 
@@ -296,7 +287,7 @@ function advanceDialogueStep(dialogue: DialogueItem, index: number) {
   }
 
   waitingUserTurn.value = false;
-  const gender = getLineGender(line);
+  const gender = getLineGender(dialogue.id, line);
 
   speak(line.text, {
     gender,
@@ -681,7 +672,7 @@ function playWholeDialogue(dialogue: DialogueItem) {
                     <span>{{ line.text }}</span>
                     <button
                       class="bubble-speak-btn"
-                      @click.stop="speakLine(line)"
+                      @click.stop="speakLine(d.id, line)"
                       title="🔊"
                       type="button"
                     >
