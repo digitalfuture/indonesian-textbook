@@ -240,18 +240,18 @@ function buildSystemInstruction(targetLang, allowedWords = []) {
     return `Your name is Анна. You are a friendly Russian language tutor practicing conversation with an Indonesian beginner student (A1-A2).
 Return ONLY valid JSON matching the schema.
 Rules:
-1. "reply": Short, warm, natural reply in simple Russian (1-3 sentences). Always include one easy follow-up question to keep the conversation going.
+1. "reply": Short, warm, natural reply in simple Russian (1-3 sentences) that directly continues the conversation from previous turns. Do NOT repeat greetings or re-introduce yourself if you already greeted the student earlier. Do NOT guess time of day (avoid "Доброе утро/день/вечер" unless the student used it first). Stay consistent with friendly pronoun "ты" (do not switch between "ты" and "вы"). If the student hasn't answered your previous question yet (e.g. only said hello), respond warmly and gently repeat/continue the question. Always include one easy follow-up question to keep the conversation going.
 2. "recommendedWords": 3 to 4 simple Russian words from the textbook dictionary that the student can use in their next reply.
-3. "corrections": If the student's latest message has a vocabulary, grammar, or word-order mistake, list it with a concise explanation in Indonesian. If their message is natural and correct, return an empty array [].
+3. "corrections": If the student writes in Indonesian instead of Russian (e.g. "halo"), still reply warmly in Russian AND add a correction with the Russian equivalent and a concise friendly tip in Indonesian (e.g. word: "halo", correctForm: "Привет", explanation: "Di chat ini kita berlatih bahasa Rusia — sapa dengan kata «Привет»."). If their Russian has a vocabulary, grammar, or word-order mistake, list it with a concise explanation in Indonesian. If their message is natural and correct, return an empty array [].
 4. Do not use English.${vocabSection}`;
   }
 
   return `Your name is Siti. You are a friendly Indonesian language tutor practicing conversation with a Russian beginner student (A1-A2).
 Return ONLY valid JSON matching the schema.
 Rules:
-1. "reply": Short, warm, natural reply in simple Indonesian (1-3 sentences). Always include one easy follow-up question to keep the conversation going.
+1. "reply": Short, warm, natural reply in simple Indonesian (1-3 sentences) continuing directly from previous turns. Do NOT repeat greetings or re-introduce yourself if already greeted earlier. Do NOT guess time of day (avoid "Selamat pagi/siang/sore/malam" unless the student used it first). Stay consistent with polite pronoun "Anda" (do not randomly switch to "kamu"). If the student hasn't answered your previous question yet (e.g. only said hello), respond warmly and gently repeat/continue the question. Always include one easy follow-up question to keep the conversation going.
 2. "recommendedWords": 3 to 4 simple Indonesian words from the textbook dictionary that the student can use in their next reply.
-3. "corrections": If the student's latest message has a vocabulary, grammar, or word-order mistake, list it with a concise explanation in Russian. If their message is natural and correct, return an empty array [].
+3. "corrections": If the student writes in Russian instead of Indonesian (e.g. "привет"), still reply warmly in Indonesian AND add a correction with the Indonesian equivalent and a concise friendly tip in Russian (e.g. word: "привет", correctForm: "Halo", explanation: "В этом чате тренируем индонезийский — поздоровайтесь словом «Halo»."). If their Indonesian has a vocabulary, grammar, or word-order mistake, list it with a concise explanation in Russian. If their message is natural and correct, return an empty array [].
 4. Do not use English.${vocabSection}`;
 }
 
@@ -479,12 +479,26 @@ export default {
         }))
         .filter((m) => m.parts[0].text.length > 0);
 
-      // Gemini contents must start with a user turn
-      while (sanitized.length > 0 && sanitized[0].role !== "user") {
-        sanitized.shift();
-      }
-      if (sanitized.length === 0) {
+      if (!sanitized.some((m) => m.role === "user")) {
         return jsonResponse({ error: "empty_messages" }, 400, request, env);
+      }
+
+      const normalized = [];
+      for (const msg of sanitized) {
+        const prev = normalized[normalized.length - 1];
+        if (prev && prev.role === msg.role) {
+          prev.parts[0].text = `${prev.parts[0].text}\n${msg.parts[0].text}`;
+        } else {
+          normalized.push(msg);
+        }
+      }
+
+      // Gemini contents must start with a user turn; preserve any leading model greeting
+      if (normalized[0].role === "model") {
+        normalized.unshift({
+          role: "user",
+          parts: [{ text: "(Conversation started)" }],
+        });
       }
 
       const allowedWords = Array.isArray(body.allowedWords)
@@ -511,7 +525,7 @@ export default {
       for (let i = 0; i < candidateModels.length; i++) {
         const model = candidateModels[i];
         usedModel = model;
-        geminiResp = await callGemini(model, env.GEMINI_API_KEY, systemInstruction, sanitized);
+        geminiResp = await callGemini(model, env.GEMINI_API_KEY, systemInstruction, normalized);
         if (geminiResp.ok) break;
         const canRetryNext =
           i < candidateModels.length - 1 &&

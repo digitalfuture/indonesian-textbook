@@ -225,15 +225,15 @@ function pushInitialGreeting() {
   if (langStore.targetLang === "ru") {
     aiStore.messages.push({
       role: "model",
-      content: "Привет! Добро пожаловать. Меня зовут Анна. Как тебя зовут? / Halo! Selamat datang. Nama saya Anna. Siapa namamu?",
+      content: "Привет! Добро пожаловать. Меня зовут Анна. Как тебя зовут?",
       recommendedWords: ["привет", "меня", "зовут", "я"],
       corrections: [],
     });
   } else {
     aiStore.messages.push({
       role: "model",
-      content: "Halo! Selamat datang. Nama saya Siti. Siapa nama Anda? / Привет! Добро пожаловать. Меня зовут Сити. Как вас зовут?",
-      recommendedWords: ["nama", "saya", "selamat", "datang"],
+      content: "Halo! Selamat datang. Nama saya Siti. Siapa nama Anda?",
+      recommendedWords: ["halo", "nama", "saya", "selamat"],
       corrections: [],
     });
   }
