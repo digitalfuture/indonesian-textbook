@@ -579,6 +579,8 @@ export const thematicDictionariesId: ThematicDictionary[] = [
       { key: "slang:kartu", word: "kartu", pronunciation: "/kartu/", translation: "карта, карточка", example: { sentence: "Ini kartu kunci kamar Anda", translation: "Вот ключ-карта от вашего номера" } },
       { key: "slang:kata sandi", word: "kata sandi", pronunciation: "/kata sandi/", translation: "пароль", example: { sentence: "Apa kata sandi Wi-Fi di sini?", translation: "Какой здесь пароль от Wi-Fi?" } },
       { key: "slang:badan", word: "badan", pronunciation: "/badan/", translation: "тело", example: { sentence: "Badan saya terasa agak panas", translation: "Моё тело кажется немного горячим" } },
+      { key: "slang:melakukan", word: "melakukan", pronunciation: "/məlakukan/", translation: "делать, совершать, выполнять", note: "В вопросах и пассиве приставка me- опускается: lakukan (Apa yang kamu lakukan?)", example: { sentence: "Apa yang kamu lakukan hari ini?", translation: "Что ты делаешь сегодня?" } },
+      { key: "slang:istirahat", word: "istirahat", pronunciation: "/istirahat/", translation: "отдых, перерыв; отдыхать", example: { sentence: "Saya mau istirahat sebentar di rumah", translation: "Я хочу немного отдохнуть дома" } },
     ],
   },
 ];

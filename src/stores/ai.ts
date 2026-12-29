@@ -3,6 +3,9 @@ import { ref, computed } from "vue";
 import { useProgressStore } from "./progress";
 import { useLanguageStore } from "./language";
 import { useAuthStore } from "./auth";
+import { vocabulary } from "../data/vocabulary";
+import { vocabularyRu } from "../data/vocabularyRu";
+import { thematicDictionariesId, thematicDictionariesRu } from "../data/thematicVocabulary";
 
 export const CLOUD_AI_ENDPOINT = "https://indonesian-textbook-ai.pulauberapi.workers.dev";
 
@@ -111,6 +114,40 @@ export const useAIStore = defineStore("ai", () => {
     }
   }
 
+  function buildAllowedVocabulary(targetLang: string): string[] {
+    const progressStore = useProgressStore();
+    const courseWords = targetLang === "ru" ? vocabularyRu : vocabulary;
+    const thematic = targetLang === "ru" ? thematicDictionariesRu : thematicDictionariesId;
+    const picked: string[] = [];
+    const seen = new Set<string>();
+
+    const addWord = (raw: string) => {
+      const clean = raw.split(/[/,]/)[0].replace(/\([^)]*\)/g, "").trim();
+      const key = clean.toLowerCase();
+      if (!clean || seen.has(key) || picked.length >= 420) return;
+      seen.add(key);
+      picked.push(clean);
+    };
+
+    // 1. Learner's already-studied words first (i+1 personalization)
+    for (const w of courseWords) {
+      if (progressStore.getWordMemoryLevel(w.id) >= 1) {
+        addWord(w.word);
+      }
+    }
+    // 2. Conversational words/phrases from slang thematic dictionary
+    const convTheme = thematic.find((t) => t.id === (targetLang === "ru" ? "slang_ru" : "slang"));
+    if (convTheme) {
+      for (const tw of convTheme.words) addWord(tw.word);
+    }
+    // 3. Core course words (early lessons first)
+    for (const w of courseWords) {
+      if (picked.length >= 420) break;
+      addWord(w.word);
+    }
+    return picked;
+  }
+
   async function sendMessage(text: string) {
     if (isGenerating.value || !authStore.isOwner) return;
 
@@ -130,6 +167,8 @@ export const useAIStore = defineStore("ai", () => {
         content: m.content.replace(/<[^>]*>/g, ""),
       }));
 
+    const allowedWords = buildAllowedVocabulary(langStore.targetLang);
+
     try {
       let token = await authStore.getIdToken(false);
       if (!token) {
@@ -147,6 +186,7 @@ export const useAIStore = defineStore("ai", () => {
           body: JSON.stringify({
             targetLang: langStore.targetLang,
             messages: historyPayload,
+            allowedWords,
           }),
         });
 

@@ -44,6 +44,7 @@ function cleanVariants(raw: string): string[] {
 const vocabLookup = computed(() => {
   const exact = new Map<string, DictionaryWord>();
   const stems = new Map<string, DictionaryWord>();
+  const idBareRoots = new Map<string, DictionaryWord>();
   let maxPhraseWords = 1;
 
   for (const w of props.vocabulary) {
@@ -56,14 +57,30 @@ const vocabLookup = computed(() => {
         if (wc > maxPhraseWords && wc <= 4) {
           maxPhraseWords = wc;
         }
-      } else if (props.targetLang === "ru" && normalized.length >= 4) {
-        const stemLen = normalized.length >= 6 ? normalized.length - 2 : normalized.length - 1;
-        const stem = normalized.slice(0, stemLen);
-        if (!stems.has(stem)) stems.set(stem, w);
+      } else {
+        if (props.targetLang === "ru" && normalized.length >= 4) {
+          const stemLen = normalized.length >= 6 ? normalized.length - 2 : normalized.length - 1;
+          const stem = normalized.slice(0, stemLen);
+          if (!stems.has(stem)) stems.set(stem, w);
+        }
+        // Reverse root map for Indonesian prefixed verbs stored in dictionary (e.g. melakukan -> lakukan, membaca -> baca)
+        if (props.targetLang === "id" && normalized.length >= 6) {
+          for (const pre of ["meng", "meny", "mem", "men", "me", "ber"]) {
+            if (normalized.startsWith(pre) && normalized.length - pre.length >= 3) {
+              const bare = normalized.slice(pre.length);
+              if (!idBareRoots.has(bare)) idBareRoots.set(bare, w);
+              if (pre === "mem" && !idBareRoots.has("p" + bare)) idBareRoots.set("p" + bare, w);
+              if (pre === "men" && !idBareRoots.has("t" + bare)) idBareRoots.set("t" + bare, w);
+              if (pre === "meny" && !idBareRoots.has("s" + bare)) idBareRoots.set("s" + bare, w);
+              if (pre === "meng" && !idBareRoots.has("k" + bare)) idBareRoots.set("k" + bare, w);
+              break;
+            }
+          }
+        }
       }
     }
   }
-  return { exact, stems, maxPhraseWords };
+  return { exact, stems, idBareRoots, maxPhraseWords };
 });
 
 function isWordHintAllowed(word: DictionaryWord): boolean {
@@ -135,12 +152,14 @@ function lookupWord(token: string): DictionaryWord | null {
   const lower = token.toLowerCase();
   if (lower.length < 1) return null;
 
-  const { exact, stems } = vocabLookup.value;
+  const { exact, stems, idBareRoots } = vocabLookup.value;
   const direct = exact.get(lower);
   if (direct) return direct;
   if (lower.length < 2) return null;
 
   if (props.targetLang === "id") {
+    const bareMatch = idBareRoots.get(lower);
+    if (bareMatch) return bareMatch;
     if (props.mode !== "dialogue") {
       const grammarHint = ID_GRAMMAR_HINTS[lower];
       if (grammarHint) return grammarHint;

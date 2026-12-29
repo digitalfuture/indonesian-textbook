@@ -4,7 +4,7 @@ const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models
 
 const MAX_HISTORY_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 600;
-const MAX_BODY_BYTES = 12 * 1024;
+const MAX_BODY_BYTES = 28 * 1024;
 const RATE_LIMIT_PER_MIN = 20;
 
 const RESPONSE_SCHEMA = {
@@ -215,24 +215,29 @@ async function checkPerMinuteRateLimit(uid) {
   return true;
 }
 
-function buildSystemInstruction(targetLang) {
+function buildSystemInstruction(targetLang, allowedWords = []) {
+  const vocabSection =
+    allowedWords.length > 0
+      ? `\n\nTEXTBOOK DICTIONARY (IMPORTANT: compose your "reply" primarily using words from this dictionary so every word can be looked up by the learner, and choose "recommendedWords" STRICTLY from this list):\n${allowedWords.join(", ")}`
+      : "";
+
   if (targetLang === "ru") {
     return `Your name is Анна. You are a friendly Russian language tutor practicing conversation with an Indonesian beginner student (A1-A2).
 Return ONLY valid JSON matching the schema.
 Rules:
 1. "reply": Short, warm, natural reply in simple Russian (1-3 sentences). Always include one easy follow-up question to keep the conversation going.
-2. "recommendedWords": 3 to 4 simple Russian words the student can use in their next reply.
+2. "recommendedWords": 3 to 4 simple Russian words from the textbook dictionary that the student can use in their next reply.
 3. "corrections": If the student's latest message has a vocabulary, grammar, or word-order mistake, list it with a concise explanation in Indonesian. If their message is natural and correct, return an empty array [].
-4. Do not use English.`;
+4. Do not use English.${vocabSection}`;
   }
 
   return `Your name is Siti. You are a friendly Indonesian language tutor practicing conversation with a Russian beginner student (A1-A2).
 Return ONLY valid JSON matching the schema.
 Rules:
 1. "reply": Short, warm, natural reply in simple Indonesian (1-3 sentences). Always include one easy follow-up question to keep the conversation going.
-2. "recommendedWords": 3 to 4 simple Indonesian words the student can use in their next reply.
+2. "recommendedWords": 3 to 4 simple Indonesian words from the textbook dictionary that the student can use in their next reply.
 3. "corrections": If the student's latest message has a vocabulary, grammar, or word-order mistake, list it with a concise explanation in Russian. If their message is natural and correct, return an empty array [].
-4. Do not use English.`;
+4. Do not use English.${vocabSection}`;
 }
 
 async function callGemini(model, apiKey, systemInstruction, contents) {
@@ -353,7 +358,15 @@ export default {
         return jsonResponse({ error: "empty_messages" }, 400, request, env);
       }
 
-      const systemInstruction = buildSystemInstruction(targetLang);
+      const allowedWords = Array.isArray(body.allowedWords)
+        ? body.allowedWords
+            .filter((w) => typeof w === "string")
+            .map((w) => w.trim().slice(0, 40))
+            .filter(Boolean)
+            .slice(0, 450)
+        : [];
+
+      const systemInstruction = buildSystemInstruction(targetLang, allowedWords);
       const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
       const fallbackModels = String(
         env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite,gemini-3.6-flash",
