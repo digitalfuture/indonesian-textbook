@@ -1,19 +1,28 @@
 import { defineStore } from "pinia";
-import { ref, computed } from "vue";
+import { ref } from "vue";
 import { useProgressStore } from "./progress";
+import { useLanguageStore } from "./language";
 
-// Декларация типов для window.ai (Prompt API в Google Chrome)
+interface ModernLanguageModelAPI {
+  availability: () => Promise<"unavailable" | "downloadable" | "downloading" | "available">;
+  create: (options: {
+    initialPrompts?: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+    monitor?: (monitor: EventTarget) => void;
+  }) => Promise<any>;
+}
+
+interface LegacyLanguageModelAPI {
+  capabilities: () => Promise<{ available: "no" | "readily" | "after-download" }>;
+  create: (options: { systemPrompt: string; monitor?: (monitor: EventTarget) => void }) => Promise<any>;
+}
+
+// Декларация типов для современного LanguageModel API и устаревшего window.ai в Google Chrome
 declare global {
   interface Window {
+    LanguageModel?: ModernLanguageModelAPI;
     ai?: {
-      languageModel?: {
-        capabilities: () => Promise<{ available: "no" | "readily" | "after-download" }>;
-        create: (options: { systemPrompt: string }) => Promise<any>;
-      };
-      assistant?: {
-        capabilities: () => Promise<{ available: "no" | "readily" | "after-download" }>;
-        create: (options: { systemPrompt: string }) => Promise<any>;
-      };
+      languageModel?: LegacyLanguageModelAPI;
+      assistant?: LegacyLanguageModelAPI;
     };
   }
 }
@@ -33,55 +42,84 @@ export interface ChatMessage {
 
 export const useAIStore = defineStore("ai", () => {
   const isSupported = ref(false);
-  const status = ref<"checking" | "ready" | "downloading" | "unsupported">("checking");
+  const status = ref<"checking" | "ready" | "downloadable" | "downloading" | "unsupported">("checking");
+  const downloadProgress = ref(0);
   const messages = ref<ChatMessage[]>([]);
   const isGenerating = ref(false);
-  
-  let session: any = null;
 
+  let session: any = null;
+  let apiFlavor: "modern" | "legacy" | null = null;
   let initPromise: Promise<boolean> | null = null;
 
-  // Инициализация и проверка поддержки Prompt API
-  async function initialize() {
-    if (initPromise) return initPromise;
+  function getModernAPI(): ModernLanguageModelAPI | null {
+    if (typeof window === "undefined") return null;
+    const lm = (window as Window).LanguageModel;
+    if (lm && typeof lm.availability === "function" && typeof lm.create === "function") {
+      return lm;
+    }
+    return null;
+  }
+
+  function getLegacyAPI(): LegacyLanguageModelAPI | null {
+    if (typeof window === "undefined" || !window.ai) return null;
+    return window.ai.languageModel || window.ai.assistant || null;
+  }
+
+  // Инициализация и проверка поддержки Prompt API (modern LanguageModel + legacy window.ai)
+  async function initialize(force = false) {
+    if (initPromise && !force) return initPromise;
 
     initPromise = (async () => {
       status.value = "checking";
-      if (typeof window === "undefined" || !window.ai) {
-        isSupported.value = false;
-        status.value = "unsupported";
-        return false;
-      }
 
       try {
-        const lm = window.ai.languageModel || window.ai.assistant;
-        if (!lm) {
-          isSupported.value = false;
-          status.value = "unsupported";
-          return false;
+        const modern = getModernAPI();
+        if (modern) {
+          const availability = await modern.availability();
+          if (availability === "unavailable") {
+            isSupported.value = false;
+            status.value = "unsupported";
+            apiFlavor = null;
+            return false;
+          }
+
+          apiFlavor = "modern";
+          isSupported.value = true;
+          if (availability === "available") {
+            status.value = "ready";
+          } else if (availability === "downloading") {
+            status.value = "downloading";
+          } else {
+            status.value = "downloadable";
+          }
+          return true;
         }
 
-        const capabilities = await lm.capabilities();
-        if (capabilities.available === "no") {
-          isSupported.value = false;
-          status.value = "unsupported";
-          return false;
+        const legacy = getLegacyAPI();
+        if (legacy) {
+          const capabilities = await legacy.capabilities();
+          if (capabilities.available === "no") {
+            isSupported.value = false;
+            status.value = "unsupported";
+            apiFlavor = null;
+            return false;
+          }
+
+          apiFlavor = "legacy";
+          isSupported.value = true;
+          status.value = capabilities.available === "after-download" ? "downloadable" : "ready";
+          return true;
         }
 
-        isSupported.value = true;
-        
-        if (capabilities.available === "after-download") {
-          status.value = "downloading";
-          // В реальном API загрузка происходит при вызове create()
-        } else {
-          status.value = "ready";
-        }
-
-        return true;
+        isSupported.value = false;
+        status.value = "unsupported";
+        apiFlavor = null;
+        return false;
       } catch (e) {
         console.error("Error checking built-in AI capabilities:", e);
         isSupported.value = false;
         status.value = "unsupported";
+        apiFlavor = null;
         return false;
       }
     })();
@@ -89,25 +127,42 @@ export const useAIStore = defineStore("ai", () => {
     return initPromise;
   }
 
+  function buildSystemPrompt(): string {
+    const langStore = useLanguageStore();
+    const isLearningRu = langStore.targetLang === "ru";
 
-  // Создание новой сессии с системным промптом
-  async function startNewSession() {
-    if (session) {
-      try {
-        await session.destroy();
-      } catch (e) {
-        // Игнорируем ошибки при очистке
-      }
-      session = null;
+    if (isLearningRu) {
+      return `You are a friendly Russian language tutor practicing conversation with an Indonesian beginner student.
+Respond ONLY with a valid raw JSON object (no markdown code fences).
+
+JSON Structure:
+{
+  "reply": "your short conversational reply in simple Russian.",
+  "recommendedWords": ["слово1", "слово2", "слово3"],
+  "corrections": [
+    {
+      "word": "incorrect_word_or_phrase",
+      "correctForm": "correct_form",
+      "explanation": "short explanation in Indonesian why it was incorrect and how to fix it"
+    }
+  ]
+}
+
+Instructions:
+1. Keep the "reply" short, friendly, and easy to understand for an A1 beginner.
+2. Ask one simple question in your reply to keep the dialogue going.
+3. If the user makes an error, list it in "corrections" with explanation in Indonesian. Otherwise return [].
+4. "recommendedWords" must be 3-4 simple Russian words relevant to answering your question.
+5. Speak Russian in "reply". Do not use English.`;
     }
 
-    const systemPrompt = `You are a helpful Indonesian language tutor. You are practicing conversation with a beginner student.
+    return `You are a helpful Indonesian language tutor. You are practicing conversation with a beginner student.
 Respond ONLY with a JSON object. Do not include markdown code block formatting (like \`\`\`json), just raw JSON.
 
 JSON Structure:
 {
   "reply": "your conversational reply in Indonesian. Keep it simple and friendly.",
-  "recommendedWords": ["word1", "word2", "word3"], // 3-4 basic Indonesian words the student can use to respond. Choose simple words relevant to the dialog.
+  "recommendedWords": ["word1", "word2", "word3"],
   "corrections": [
     {
       "word": "incorrect_word_or_phrase",
@@ -123,16 +178,70 @@ Instructions:
 3. If the user makes an error in vocabulary, grammar, or word order, list it in "corrections". If their sentence is correct, leave "corrections" as an empty array.
 4. "recommendedWords" must be simple Indonesian words (e.g. saya, kamu, nama, dari, tinggal, makan, minum, pagi, kabar, baik, etc.) that will help the user formulate their next response.
 5. Speak primarily Indonesian. Do not use English. Make sure explanations in corrections are in Russian.`;
+  }
+
+  function createDownloadMonitor() {
+    return (m: EventTarget) => {
+      m.addEventListener("downloadprogress", (ev: Event) => {
+        const e = ev as ProgressEvent;
+        status.value = "downloading";
+        if (typeof e.total === "number" && e.total > 0) {
+          downloadProgress.value = Math.min(100, Math.round((e.loaded / e.total) * 100));
+        } else if (typeof e.loaded === "number" && e.loaded >= 0 && e.loaded <= 1) {
+          downloadProgress.value = Math.min(100, Math.round(e.loaded * 100));
+        }
+      });
+    };
+  }
+
+  // Создание новой сессии с системным промптом
+  async function startNewSession() {
+    if (session) {
+      try {
+        await session.destroy();
+      } catch {
+        // Игнорируем ошибки при очистке
+      }
+      session = null;
+    }
+
+    const systemPrompt = buildSystemPrompt();
 
     try {
-      const lm = window.ai?.languageModel || window.ai?.assistant;
-      if (!lm) throw new Error("Prompt API is not supported in this browser");
+      const modern = apiFlavor === "modern" ? getModernAPI() : getModernAPI();
+      if (modern) {
+        apiFlavor = "modern";
+        session = await modern.create({
+          initialPrompts: [{ role: "system", content: systemPrompt }],
+          monitor: createDownloadMonitor(),
+        });
+        downloadProgress.value = 100;
+        status.value = "ready";
+        return;
+      }
 
-      session = await lm.create({ systemPrompt });
-      status.value = "ready";
+      const legacy = getLegacyAPI();
+      if (legacy) {
+        apiFlavor = "legacy";
+        session = await legacy.create({
+          systemPrompt,
+          monitor: createDownloadMonitor(),
+        });
+        downloadProgress.value = 100;
+        status.value = "ready";
+        return;
+      }
+
+      throw new Error("Prompt API is not supported in this browser");
     } catch (e) {
       console.error("Error creating AI session:", e);
-      status.value = "unsupported";
+      // Если модель требует клика пользователя для скачивания (userActivation), оставляем downloadable
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/activation|gesture/i.test(msg)) {
+        status.value = "downloadable";
+      } else {
+        status.value = "unsupported";
+      }
       throw e;
     }
   }
@@ -167,7 +276,12 @@ Instructions:
       if (session.promptStreaming) {
         const stream = session.promptStreaming(promptText);
         for await (const chunk of stream) {
-          rawResponse = chunk;
+          // Modern LanguageModel yields incremental delta chunks; legacy window.ai yielded cumulative text
+          if (apiFlavor === "legacy" && chunk.startsWith(rawResponse)) {
+            rawResponse = chunk;
+          } else {
+            rawResponse += chunk;
+          }
           messages.value[modelMsgIndex].rawContent = rawResponse;
         }
       } else {
@@ -264,6 +378,7 @@ Instructions:
   return {
     isSupported,
     status,
+    downloadProgress,
     messages,
     isGenerating,
     initialize,

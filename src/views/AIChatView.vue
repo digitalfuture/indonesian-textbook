@@ -69,19 +69,43 @@ const isGoalMet = computed(() => {
   return userTurnCount.value >= goalTurnCount;
 });
 
+function pushInitialGreeting() {
+  if (aiStore.messages.length > 0) return;
+  if (langStore.targetLang === "ru") {
+    aiStore.messages.push({
+      role: "model",
+      content: "Привет! Добро пожаловать. Как тебя зовут? / Halo! Selamat datang. Siapa namamu?",
+      recommendedWords: ["привет", "меня", "зовут", "я"],
+      corrections: [],
+    });
+  } else {
+    aiStore.messages.push({
+      role: "model",
+      content: "Halo! Selamat datang. Siapa nama Anda? / Привет! Добро пожаловать. Как вас зовут?",
+      recommendedWords: ["nama", "saya", "selamat", "datang"],
+      corrections: [],
+    });
+  }
+}
+
+async function handleStartDownload() {
+  try {
+    await aiStore.startNewSession();
+    pushInitialGreeting();
+  } catch {
+    // status updated inside aiStore
+  }
+}
+
 // Инициализация
 onMounted(async () => {
   await aiStore.initialize();
-  if (aiStore.isSupported) {
-    await aiStore.startNewSession();
-    // Если история пуста, пусть ИИ поздоровается первым
-    if (aiStore.messages.length === 0) {
-      aiStore.messages.push({
-        role: "model",
-        content: "Halo! Selamat datang. Siapa nama Anda? / Привет! Добро пожаловать. Как вас зовут?",
-        recommendedWords: ["nama", "saya", "selamat", "datang"],
-        corrections: [],
-      });
+  if (aiStore.isSupported && aiStore.status === "ready") {
+    try {
+      await aiStore.startNewSession();
+      pushInitialGreeting();
+    } catch {
+      // handled by status
     }
   }
 });
@@ -115,12 +139,7 @@ async function handleSend() {
 // Сброс чата
 async function handleReset() {
   await aiStore.resetChat();
-  aiStore.messages.push({
-    role: "model",
-    content: "Halo! Mari kita mulai lagi. Siapa nama Anda?",
-    recommendedWords: ["nama", "saya", "selamat"],
-    corrections: [],
-  });
+  pushInitialGreeting();
 }
 
 // Получить перевод слова из словаря для всплывающей подсказки
@@ -204,6 +223,28 @@ function handleCompleteLesson() {
       </div>
     </div>
 
+    <!-- Модель готова к локальной загрузке (требует клик пользователя в Chrome) -->
+    <div v-else-if="aiStore.status === 'downloadable'" class="loading-container fade-in">
+      <div class="loading-card">
+        <CharacterAvatar
+          variant="full"
+          :character="mentorMascot"
+          :size="92"
+          :label="mentorMascotName"
+          class="mb-3"
+        />
+        <h3>{{ $t('aiChat.downloadReadyTitle') }}</h3>
+        <p class="text-muted">{{ $t('aiChat.downloadReadyDesc') }}</p>
+        <PButton
+          :label="$t('aiChat.downloadBtn')"
+          icon="pi pi-download"
+          severity="primary"
+          @click="handleStartDownload"
+          class="mt-4"
+        />
+      </div>
+    </div>
+
     <!-- Загрузка / скачивание модели -->
     <div v-else-if="aiStore.status === 'checking' || aiStore.status === 'downloading'" class="loading-container fade-in">
       <div class="loading-card">
@@ -211,7 +252,13 @@ function handleCompleteLesson() {
         <h3 v-if="aiStore.status === 'checking'">{{ $t('aiChat.connecting') }}</h3>
         <h3 v-else>{{ $t('aiChat.downloading') }}</h3>
         <p class="text-muted">Это может занять некоторое время при первом запуске модели.</p>
-        <PProgressBar v-if="aiStore.status === 'downloading'" mode="indeterminate" class="mt-4" style="height: 6px" />
+        <PProgressBar
+          v-if="aiStore.status === 'downloading'"
+          :mode="aiStore.downloadProgress > 0 ? 'determinate' : 'indeterminate'"
+          :value="aiStore.downloadProgress"
+          class="mt-4"
+          style="height: 8px"
+        />
       </div>
     </div>
 
