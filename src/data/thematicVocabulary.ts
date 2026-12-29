@@ -516,7 +516,7 @@ export const thematicDictionariesId: ThematicDictionary[] = [
       { key: "tech_money:tenggat", word: "tenggat", pronunciation: "/təŋɡat/", translation: "дедлайн, крайний срок", example: { sentence: "Tenggat proyek ini hari Jumat", translation: "Дедлайн этого проекта в пятницу" } },
       { key: "tech_money:unduh", word: "unduh", pronunciation: "/unduh/", translation: "скачать (официально)", note: "В речи также часто говорят download", example: { sentence: "Silakan unduh aplikasi ini", translation: "Пожалуйста, скачайте это приложение" } },
       { key: "tech_money:unggah", word: "unggah", pronunciation: "/uŋɡah/", translation: "загрузить (в сеть)", example: { sentence: "Unggah foto paspor di sini", translation: "Загрузите фото паспорта сюда" } },
-      { key: "tech_money:pesan", word: "pesan", pronunciation: "/pəsan/", translation: "сообщение; заказывать", example: { sentence: "Saya kirim pesan lewat WhatsApp", translation: "Я отправлю сообщение в WhatsApp" } },
+      { key: "tech_money:pesan", word: "pesan", pronunciation: "/pəsan/", translation: "сообщение; заказывать", example: { sentence: "Saya kirim pesan lewat telepon", translation: "Я отправлю сообщение по телефону" } },
     ],
   },
   {
