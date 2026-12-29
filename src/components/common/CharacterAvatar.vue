@@ -36,9 +36,9 @@ const ACCENT_BG: Record<CharacterId, { bg: string; ring: string; headY: string }
   ari: { bg: "#E0E7FF", ring: "#6366F1", headY: "9%" },
   ratna: { bg: "#FCE7F3", ring: "#BE185D", headY: "10%" },
   hendra: { bg: "#FEF9C3", ring: "#CA8A04", headY: "10%" },
-  tokek: { bg: "#E0F2FE", ring: "#0284C7", headY: "18%" },
+  cendrawasih: { bg: "#FEF3C7", ring: "#059669", headY: "20%" },
   kanguru: { bg: "#FEF3C7", ring: "#D97706", headY: "16%" },
-  misha: { bg: "#DCFCE7", ring: "#15803D", headY: "14%" },
+  udod: { bg: "#E0F2FE", ring: "#EA580C", headY: "28%" },
   burunduk: { bg: "#FEE2E2", ring: "#DC2626", headY: "18%" },
 };
 
