@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, nextTick } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { useRouter } from "vue-router";
-import { useAIStore } from "../stores/ai";
+import { useAIStore, AI_CHAT_VOICES } from "../stores/ai";
 import { useAuthStore } from "../stores/auth";
 import { useProgressStore } from "../stores/progress";
 import { useLanguageStore } from "../stores/language";
@@ -20,7 +20,7 @@ const authStore = useAuthStore();
 const progressStore = useProgressStore();
 const langStore = useLanguageStore();
 const { fullDictionary } = useVocabulary();
-const { speak, isSpeaking } = useSpeech();
+const { speak, stop: stopBrowserSpeech, isSpeaking } = useSpeech();
 
 function getWordLevel(wordId: number): number {
   return progressStore.getWordMemoryLevel(wordId);
@@ -31,6 +31,26 @@ function plainMessageText(content: string): string {
 }
 
 const activeSpokenIdx = ref<number | null>(null);
+const activeSpokenSlow = ref(false);
+const loadingSpokenIdx = ref<number | null>(null);
+const isCloudPlaying = ref(false);
+
+let activeAudio: HTMLAudioElement | null = null;
+let playGeneration = 0;
+
+function stopAllAudio() {
+  playGeneration += 1;
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio.src = "";
+    activeAudio = null;
+  }
+  stopBrowserSpeech();
+  isCloudPlaying.value = false;
+  activeSpokenIdx.value = null;
+  activeSpokenSlow.value = false;
+  loadingSpokenIdx.value = null;
+}
 
 const mentorMascot = computed(() =>
   langStore.targetLang === "ru" ? "udod" : "cendrawasih",
@@ -51,17 +71,109 @@ const userSelfLabel = computed(() =>
   langStore.interfaceLang === "id" ? "Saya" : "Я",
 );
 
-function speakAIMessage(content: string, idx: number) {
-  activeSpokenIdx.value = idx;
-  // Strip HTML tags
+async function speakAIMessage(content: string, idx: number, slow = false) {
+  if (
+    (isCloudPlaying.value || isSpeaking.value || loadingSpokenIdx.value === idx) &&
+    activeSpokenIdx.value === idx &&
+    activeSpokenSlow.value === slow
+  ) {
+    stopAllAudio();
+    return;
+  }
+  if (loadingSpokenIdx.value === idx && activeSpokenSlow.value === slow) {
+    stopAllAudio();
+    return;
+  }
+
+  stopAllAudio();
+  const gen = ++playGeneration;
+
+  // Strip HTML tags and speak only the target-language part before "/"
   const plainText = content.replace(/<[^>]*>/g, "");
-  // If text has / translation separator (e.g. Indonesian / Russian), speak only target language part
-  const targetPart = plainText.split(/\s*\/\s*/)[0].trim();
-  speak(targetPart || plainText);
+  const targetPart = plainText.split(/\s*\/\s*/)[0].trim() || plainText;
+
+  loadingSpokenIdx.value = idx;
+  activeSpokenSlow.value = slow;
+
+  const audioUrl = await aiStore.synthesizeSpeech(targetPart, langStore.targetLang);
+  if (gen !== playGeneration) return;
+
+  loadingSpokenIdx.value = null;
+
+  if (audioUrl) {
+    const audio = new Audio(audioUrl);
+    audio.playbackRate = slow ? 0.78 : 1.0;
+    activeAudio = audio;
+    activeSpokenIdx.value = idx;
+    isCloudPlaying.value = true;
+
+    const cleanup = () => {
+      if (activeAudio === audio) {
+        activeAudio = null;
+        isCloudPlaying.value = false;
+        activeSpokenIdx.value = null;
+        activeSpokenSlow.value = false;
+      }
+    };
+    audio.addEventListener("ended", cleanup, { once: true });
+    audio.addEventListener("error", cleanup, { once: true });
+
+    try {
+      await audio.play();
+    } catch {
+      cleanup();
+    }
+    return;
+  }
+
+  // Fallback to browser SpeechSynthesis if Cloud TTS is temporarily unavailable
+  activeSpokenIdx.value = idx;
+  speak(targetPart, { rate: slow ? 0.68 : undefined });
+}
+
+async function speakCorrection(text: string) {
+  stopAllAudio();
+  const gen = ++playGeneration;
+  const audioUrl = await aiStore.synthesizeSpeech(text, langStore.targetLang);
+  if (gen !== playGeneration) return;
+
+  if (audioUrl) {
+    const audio = new Audio(audioUrl);
+    activeAudio = audio;
+    isCloudPlaying.value = true;
+    const cleanup = () => {
+      if (activeAudio === audio) {
+        activeAudio = null;
+        isCloudPlaying.value = false;
+      }
+    };
+    audio.addEventListener("ended", cleanup, { once: true });
+    audio.addEventListener("error", cleanup, { once: true });
+    try {
+      await audio.play();
+    } catch {
+      cleanup();
+    }
+    return;
+  }
+
+  speak(text);
 }
 
 watch(isSpeaking, (speaking) => {
-  if (!speaking) activeSpokenIdx.value = null;
+  if (!speaking && !isCloudPlaying.value && loadingSpokenIdx.value === null) {
+    activeSpokenIdx.value = null;
+    activeSpokenSlow.value = false;
+  }
+});
+
+function onVoiceChange(event: Event) {
+  const val = (event.target as HTMLSelectElement).value;
+  if (val) aiStore.setVoice(val);
+}
+
+onBeforeUnmount(() => {
+  stopAllAudio();
 });
 const router = useRouter();
 
@@ -127,6 +239,7 @@ watch(
 watch(
   () => langStore.targetLang,
   async () => {
+    stopAllAudio();
     if (aiStore.status === "ready") {
       await aiStore.resetChat();
       pushInitialGreeting();
@@ -157,10 +270,17 @@ async function handleSend() {
   messageInput.value = "";
   await aiStore.sendMessage(text);
   scrollToBottom();
+
+  const lastIdx = aiStore.messages.length - 1;
+  const lastMsg = aiStore.messages[lastIdx];
+  if (aiStore.autoSpeak && lastMsg && lastMsg.role === "model" && !lastMsg.error) {
+    void speakAIMessage(lastMsg.content, lastIdx, false);
+  }
 }
 
 // Сброс чата
 async function handleReset() {
+  stopAllAudio();
   await aiStore.resetChat();
   pushInitialGreeting();
 }
@@ -307,6 +427,39 @@ function handleCompleteLesson() {
 
     <!-- Готовый интерфейс чата -->
     <div v-else class="chat-main fade-in">
+      <!-- Панель выбора голоса Gemini Cloud TTS -->
+      <div class="chat-voice-bar">
+        <label class="voice-picker">
+          <span class="voice-label">
+            <i class="pi pi-volume-up"></i>
+            {{ $t('aiChat.voiceLabel') }}
+          </span>
+          <select
+            class="voice-select"
+            :value="aiStore.selectedVoice"
+            @change="onVoiceChange"
+          >
+            <option
+              v-for="voice in AI_CHAT_VOICES"
+              :key="voice.id"
+              :value="voice.id"
+            >
+              {{ langStore.interfaceLang === 'id' ? voice.labelId : voice.labelRu }}
+            </option>
+          </select>
+        </label>
+
+        <button
+          type="button"
+          class="autospeak-toggle"
+          :class="{ active: aiStore.autoSpeak }"
+          @click="aiStore.toggleAutoSpeak()"
+        >
+          <i :class="aiStore.autoSpeak ? 'pi pi-volume-up' : 'pi pi-volume-off'"></i>
+          <span>{{ $t('aiChat.autoSpeak') }}</span>
+        </button>
+      </div>
+
       <!-- Цель урока в режиме урока -->
       <div v-if="lessonMode" class="lesson-goal-banner">
         <div class="goal-info">
@@ -341,7 +494,7 @@ function handleCompleteLesson() {
               variant="full"
               :character="msg.role === 'user' ? learnerCharacter : mentorCharacter"
               :flip="msg.role === 'user'"
-              :speaking="msg.role === 'model' && isSpeaking && activeSpokenIdx === idx"
+              :speaking="msg.role === 'model' && activeSpokenIdx === idx && (isCloudPlaying || isSpeaking)"
               :size="msg.role === 'user' ? 64 : 68"
               :label="msg.role === 'user' ? userSelfLabel : mentorCharacterName"
               class="chat-msg-char"
@@ -352,14 +505,44 @@ function handleCompleteLesson() {
                   <span class="avatar-tag">
                     {{ msg.role === 'user' ? userSelfLabel : mentorCharacterName }}
                   </span>
-                  <button
-                    v-if="msg.role === 'model'"
-                    class="bubble-audio-btn"
-                    @click.stop="speakAIMessage(msg.content, idx)"
-                    title="Прослушать ответ"
-                  >
-                    🔊
-                  </button>
+                  <div v-if="msg.role === 'model' && !msg.error" class="bubble-audio-controls">
+                    <button
+                      type="button"
+                      class="bubble-audio-btn"
+                      :class="{
+                        'is-active':
+                          activeSpokenIdx === idx &&
+                          !activeSpokenSlow &&
+                          (isCloudPlaying || isSpeaking),
+                      }"
+                      @click.stop="speakAIMessage(msg.content, idx, false)"
+                      :title="$t('aiChat.playNormal')"
+                    >
+                      <i
+                        v-if="loadingSpokenIdx === idx && !activeSpokenSlow"
+                        class="pi pi-spin pi-spinner"
+                      ></i>
+                      <span v-else>🔊</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="bubble-audio-btn"
+                      :class="{
+                        'is-active':
+                          activeSpokenIdx === idx &&
+                          activeSpokenSlow &&
+                          (isCloudPlaying || isSpeaking),
+                      }"
+                      @click.stop="speakAIMessage(msg.content, idx, true)"
+                      :title="$t('aiChat.playSlow')"
+                    >
+                      <i
+                        v-if="loadingSpokenIdx === idx && activeSpokenSlow"
+                        class="pi pi-spin pi-spinner"
+                      ></i>
+                      <span v-else>🐢</span>
+                    </button>
+                  </div>
                 </div>
                 <div class="message-content">
                   <HintableText
@@ -393,8 +576,8 @@ function handleCompleteLesson() {
                   <span class="right-phrase">{{ corr.correctForm }}</span>
                   <button
                     class="audio-btn-inline"
-                    @click.stop="speak(corr.correctForm)"
-                    title="Прослушать"
+                    @click.stop="speakCorrection(corr.correctForm)"
+                    :title="$t('aiChat.playNormal')"
                   >
                     🔊
                   </button>
@@ -763,21 +946,111 @@ function handleCompleteLesson() {
   gap: 0.5rem;
 }
 
+.bubble-audio-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
 .bubble-audio-btn {
   background: none;
-  border: none;
+  border: 1px solid transparent;
   font-size: 0.85rem;
   cursor: pointer;
-  padding: 0.1rem 0.25rem;
-  border-radius: 4px;
-  opacity: 0.55;
+  padding: 0.12rem 0.28rem;
+  border-radius: 6px;
+  opacity: 0.6;
   transition: all 0.2s ease;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
 }
 
 .bubble-audio-btn:hover {
   opacity: 1;
-  transform: scale(1.15);
+  transform: scale(1.12);
+}
+
+.bubble-audio-btn.is-active {
+  opacity: 1;
+  background: rgba(99, 102, 241, 0.16);
+  border-color: var(--p-primary-color);
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.35);
+}
+
+.chat-voice-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--p-content-border-color);
+  background: var(--p-content-hover-background);
+  flex-wrap: wrap;
+}
+
+.voice-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.voice-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--p-text-muted-color);
+  white-space: nowrap;
+}
+
+.voice-select {
+  background: var(--p-content-background);
+  color: var(--p-text-color);
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 8px;
+  padding: 0.28rem 0.6rem;
+  font-size: 0.82rem;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+
+.voice-select:hover,
+.voice-select:focus {
+  border-color: var(--p-primary-color);
+}
+
+.autospeak-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.3rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--p-content-border-color);
+  background: var(--p-content-background);
+  color: var(--p-text-muted-color);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.autospeak-toggle:hover {
+  border-color: var(--p-primary-color);
+  color: var(--p-text-color);
+}
+
+.autospeak-toggle.active {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: var(--p-primary-color);
+  color: var(--p-primary-color);
 }
 
 .chip-audio-btn {

@@ -9,6 +9,26 @@ import { thematicDictionariesId, thematicDictionariesRu } from "../data/thematic
 
 export const CLOUD_AI_ENDPOINT = "https://indonesian-textbook-ai.pulauberapi.workers.dev";
 
+export interface AIChatVoice {
+  id: string;
+  labelRu: string;
+  labelId: string;
+}
+
+export const AI_CHAT_VOICES: AIChatVoice[] = [
+  { id: "Sulafat", labelRu: "Sulafat — тёплый (ж)", labelId: "Sulafat — hangat (P)" },
+  { id: "Kore", labelRu: "Kore — чёткий (ж)", labelId: "Kore — jelas (P)" },
+  { id: "Vindemiatrix", labelRu: "Vindemiatrix — мягкий (ж)", labelId: "Vindemiatrix — lembut (P)" },
+  { id: "Aoede", labelRu: "Aoede — лёгкий (ж)", labelId: "Aoede — ringan (P)" },
+  { id: "Puck", labelRu: "Puck — бодрый (м)", labelId: "Puck — ceria (L)" },
+  { id: "Achird", labelRu: "Achird — дружелюбный (м)", labelId: "Achird — ramah (L)" },
+  { id: "Charon", labelRu: "Charon — спокойный (м)", labelId: "Charon — tenang (L)" },
+];
+
+const VOICE_STORAGE_KEY = "ai_chat_voice_v1";
+const AUTOSPEAK_STORAGE_KEY = "ai_chat_autospeak_v1";
+const MAX_TTS_CACHE_ENTRIES = 60;
+
 export interface ChatMessage {
   role: "user" | "model";
   content: string;
@@ -36,10 +56,101 @@ export const useAIStore = defineStore("ai", () => {
   const isSupported = computed(() => authStore.isOwner);
   const status = ref<AIStatus>("checking");
   const activeModel = ref("gemini-3.5-flash-lite");
+  const activeTtsModel = ref("gemini-3.8-flash-lite-tts");
+  const selectedVoice = ref<string>(
+    (typeof window !== "undefined" && localStorage.getItem(VOICE_STORAGE_KEY)) || "Sulafat",
+  );
+  const autoSpeak = ref<boolean>(
+    typeof window !== "undefined" && localStorage.getItem(AUTOSPEAK_STORAGE_KEY) === "1",
+  );
   const messages = ref<ChatMessage[]>([]);
   const isGenerating = ref(false);
 
+  const ttsCache = new Map<string, string>();
   let lastCheckedUid: string | null = null;
+
+  function setVoice(voiceId: string) {
+    selectedVoice.value = voiceId;
+    try {
+      localStorage.setItem(VOICE_STORAGE_KEY, voiceId);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function toggleAutoSpeak() {
+    autoSpeak.value = !autoSpeak.value;
+    try {
+      localStorage.setItem(AUTOSPEAK_STORAGE_KEY, autoSpeak.value ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  async function synthesizeSpeech(
+    text: string,
+    targetLang: string,
+    voiceOverride?: string,
+  ): Promise<string | null> {
+    const cleanText = text.trim().slice(0, 450);
+    if (!cleanText || !authStore.isOwner) return null;
+
+    const voice = voiceOverride || selectedVoice.value || (targetLang === "ru" ? "Kore" : "Sulafat");
+    const cacheKey = `${targetLang}:${voice}:${cleanText}`;
+    const cached = ttsCache.get(cacheKey);
+    if (cached) return cached;
+
+    try {
+      let token = await authStore.getIdToken(false);
+      if (!token) return null;
+
+      const doFetch = (bearer: string) =>
+        fetch(`${CLOUD_AI_ENDPOINT}/api/tts`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${bearer}`,
+          },
+          body: JSON.stringify({
+            text: cleanText,
+            targetLang,
+            voice,
+          }),
+        });
+
+      let resp = await doFetch(token);
+      if (resp.status === 401) {
+        token = await authStore.getIdToken(true);
+        if (token) resp = await doFetch(token);
+      }
+
+      if (!resp.ok) {
+        console.warn(`[AIChat] Cloud TTS failed with HTTP ${resp.status}`);
+        return null;
+      }
+
+      const usedTtsModel = resp.headers.get("X-TTS-Model");
+      if (usedTtsModel) activeTtsModel.value = usedTtsModel;
+
+      const blob = await resp.blob();
+      if (!blob || blob.size === 0) return null;
+
+      const blobUrl = URL.createObjectURL(blob);
+      if (ttsCache.size >= MAX_TTS_CACHE_ENTRIES) {
+        const oldestKey = ttsCache.keys().next().value;
+        if (oldestKey) {
+          const oldestUrl = ttsCache.get(oldestKey);
+          if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+          ttsCache.delete(oldestKey);
+        }
+      }
+      ttsCache.set(cacheKey, blobUrl);
+      return blobUrl;
+    } catch (e) {
+      console.warn("[AIChat] Cloud TTS request error:", e);
+      return null;
+    }
+  }
 
   async function initialize(force = false): Promise<boolean> {
     if (!authStore.isReady) {
@@ -95,10 +206,12 @@ export const useAIStore = defineStore("ai", () => {
         ok?: boolean;
         configured?: boolean;
         model?: string;
+        ttsModel?: string;
       };
 
       lastCheckedUid = uid;
       if (data.model) activeModel.value = data.model;
+      if (data.ttsModel) activeTtsModel.value = data.ttsModel;
       status.value = data.configured ? "ready" : "not_configured";
       return status.value === "ready";
     } catch (e) {
@@ -299,11 +412,17 @@ export const useAIStore = defineStore("ai", () => {
     isSupported,
     status,
     activeModel,
+    activeTtsModel,
+    selectedVoice,
+    autoSpeak,
     messages,
     isGenerating,
     initialize,
     startNewSession,
     sendMessage,
     resetChat,
+    setVoice,
+    toggleAutoSpeak,
+    synthesizeSpeech,
   };
 });

@@ -1,11 +1,25 @@
 const FIREBASE_JWKS_URL =
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 
 const MAX_HISTORY_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 600;
+const MAX_TTS_CHARS = 450;
 const MAX_BODY_BYTES = 28 * 1024;
-const RATE_LIMIT_PER_MIN = 20;
+const RATE_LIMIT_PER_MIN = 30;
+
+const ALLOWED_TTS_VOICES = new Set([
+  "Sulafat",
+  "Kore",
+  "Vindemiatrix",
+  "Aoede",
+  "Leda",
+  "Puck",
+  "Charon",
+  "Iapetus",
+  "Achird",
+]);
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -50,6 +64,7 @@ function buildCorsHeaders(request, env) {
     Vary: "Origin",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Expose-Headers": "X-TTS-Model, X-TTS-Cache",
     "Access-Control-Max-Age": "86400",
   });
   if (origin && allowed.includes(origin)) {
@@ -240,6 +255,119 @@ Rules:
 4. Do not use English.${vocabSection}`;
 }
 
+function base64ToUint8Array(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function ensureWavContainer(audioBytes, sampleRate = 24000) {
+  if (
+    audioBytes.length >= 12 &&
+    audioBytes[0] === 0x52 &&
+    audioBytes[1] === 0x49 &&
+    audioBytes[2] === 0x46 &&
+    audioBytes[3] === 0x46
+  ) {
+    return audioBytes;
+  }
+  const dataLen = audioBytes.length;
+  const wav = new Uint8Array(44 + dataLen);
+  const view = new DataView(wav.buffer);
+  const writeStr = (offset, s) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataLen, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataLen, true);
+  wav.set(audioBytes, 44);
+  return wav;
+}
+
+function extractAudioBase64FromInteraction(json) {
+  const blocks = [];
+  if (Array.isArray(json?.steps)) {
+    for (const step of json.steps) {
+      if (step?.type === "model_output" && Array.isArray(step.content)) {
+        for (const item of step.content) {
+          if (item?.type === "audio" && typeof item.data === "string") {
+            blocks.push(item.data);
+          }
+        }
+      }
+    }
+  }
+  if (blocks.length === 0 && Array.isArray(json?.outputs)) {
+    for (const out of json.outputs) {
+      if (out?.type === "audio" && typeof out.data === "string") {
+        blocks.push(out.data);
+      }
+    }
+  }
+  return blocks.length > 0 ? blocks[blocks.length - 1] : null;
+}
+
+async function sha256Hex(str) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function callGeminiTTS(model, apiKey, text, voice, targetLang) {
+  const style =
+    targetLang === "ru"
+      ? "warm, clear, natural, and friendly Russian language tutor"
+      : "warm, clear, natural, and friendly Indonesian language tutor";
+
+  return await fetch(GEMINI_INTERACTIONS_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      model,
+      input: [
+        {
+          type: "user_input",
+          content: [
+            {
+              type: "text",
+              text,
+              annotations: [
+                {
+                  type: "speech_metadata",
+                  style,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      response_format: {
+        type: "audio",
+      },
+      generation_config: {
+        speech_config: [{ voice }],
+      },
+    }),
+  });
+}
+
 async function callGemini(model, apiKey, systemInstruction, contents) {
   const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`;
   const resp = await fetch(url, {
@@ -290,6 +418,7 @@ export default {
             ok: true,
             configured: Boolean(env.GEMINI_API_KEY),
             model: env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+            ttsModel: env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts",
           },
           200,
           request,
@@ -446,6 +575,137 @@ export default {
         request,
         env,
       );
+    }
+
+    if (url.pathname === "/api/tts" && request.method === "POST") {
+      let authResult;
+      try {
+        authResult = await verifyOwnerFirebaseToken(request, env);
+      } catch (err) {
+        console.error(JSON.stringify({ event: "tts_auth_error", message: String(err) }));
+        return jsonResponse({ error: "auth_verification_failed" }, 500, request, env);
+      }
+
+      if (!authResult.ok) {
+        return jsonResponse({ error: authResult.error }, authResult.status, request, env);
+      }
+
+      if (!env.GEMINI_API_KEY) {
+        return jsonResponse({ error: "api_key_missing" }, 503, request, env);
+      }
+
+      const underLimit = await checkPerMinuteRateLimit(authResult.uid);
+      if (!underLimit) {
+        return jsonResponse({ error: "rate_limited" }, 429, request, env);
+      }
+
+      let body;
+      try {
+        const raw = await request.text();
+        if (raw.length > MAX_BODY_BYTES) {
+          return jsonResponse({ error: "payload_too_large" }, 413, request, env);
+        }
+        body = JSON.parse(raw);
+      } catch {
+        return jsonResponse({ error: "invalid_json" }, 400, request, env);
+      }
+
+      const text = typeof body.text === "string" ? body.text.trim().slice(0, MAX_TTS_CHARS) : "";
+      if (!text) {
+        return jsonResponse({ error: "empty_text" }, 400, request, env);
+      }
+
+      const targetLang = body.targetLang === "ru" ? "ru" : "id";
+      const defaultVoice = targetLang === "ru" ? "Kore" : "Sulafat";
+      const voice =
+        typeof body.voice === "string" && ALLOWED_TTS_VOICES.has(body.voice)
+          ? body.voice
+          : defaultVoice;
+
+      const primaryTtsModel = env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts";
+      const fallbackTtsModels = String(env.GEMINI_TTS_FALLBACK_MODEL || "gemini-3.8-flash-tts")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((m) => m && m !== primaryTtsModel);
+
+      const cacheKeyHash = await sha256Hex(`${primaryTtsModel}:${voice}:${targetLang}:${text}`);
+      const cacheReq = new Request(`https://tts-cache.internal/v1/${cacheKeyHash}`, {
+        method: "GET",
+      });
+      const cachedAudio = await caches.default.match(cacheReq);
+      if (cachedAudio) {
+        const headers = buildCorsHeaders(request, env);
+        headers.set("Content-Type", "audio/wav");
+        headers.set("Cache-Control", "private, max-age=86400");
+        headers.set("X-TTS-Cache", "HIT");
+        headers.set("X-TTS-Model", primaryTtsModel);
+        return new Response(cachedAudio.body, { status: 200, headers });
+      }
+
+      const candidateModels = [primaryTtsModel, ...fallbackTtsModels];
+      let usedModel = primaryTtsModel;
+      let ttsResp = null;
+
+      for (let i = 0; i < candidateModels.length; i++) {
+        const model = candidateModels[i];
+        usedModel = model;
+        ttsResp = await callGeminiTTS(model, env.GEMINI_API_KEY, text, voice, targetLang);
+        if (ttsResp.ok) break;
+        const canRetry =
+          i < candidateModels.length - 1 &&
+          (ttsResp.status === 404 || ttsResp.status === 429 || ttsResp.status === 503);
+        if (!canRetry) break;
+        console.log(
+          JSON.stringify({
+            event: "tts_fallback",
+            failedModel: model,
+            status: ttsResp.status,
+            nextModel: candidateModels[i + 1],
+          }),
+        );
+      }
+
+      if (!ttsResp || !ttsResp.ok) {
+        const errStatus = ttsResp ? ttsResp.status : 502;
+        console.error(JSON.stringify({ event: "tts_error", model: usedModel, status: errStatus }));
+        if (errStatus === 429) {
+          return jsonResponse({ error: "rate_limited" }, 429, request, env);
+        }
+        return jsonResponse({ error: "tts_upstream_error", upstreamStatus: errStatus }, 502, request, env);
+      }
+
+      let ttsJson;
+      try {
+        ttsJson = await ttsResp.json();
+      } catch {
+        return jsonResponse({ error: "tts_parse_error" }, 502, request, env);
+      }
+
+      const audioB64 = extractAudioBase64FromInteraction(ttsJson);
+      if (!audioB64) {
+        console.error(JSON.stringify({ event: "tts_empty_audio", model: usedModel }));
+        return jsonResponse({ error: "tts_empty_audio" }, 502, request, env);
+      }
+
+      const wavBytes = ensureWavContainer(base64ToUint8Array(audioB64));
+      await caches.default.put(
+        cacheReq,
+        new Response(wavBytes, {
+          headers: {
+            "Content-Type": "audio/wav",
+            "Cache-Control": "public, max-age=86400",
+          },
+        }),
+      );
+
+      console.log(JSON.stringify({ event: "tts_ok", model: usedModel, voice, targetLang, bytes: wavBytes.length }));
+
+      const headers = buildCorsHeaders(request, env);
+      headers.set("Content-Type", "audio/wav");
+      headers.set("Cache-Control", "private, max-age=86400");
+      headers.set("X-TTS-Cache", "MISS");
+      headers.set("X-TTS-Model", usedModel);
+      return new Response(wavBytes, { status: 200, headers });
     }
 
     return jsonResponse({ error: "not_found" }, 404, request, env);
