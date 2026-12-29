@@ -355,27 +355,34 @@ export default {
 
       const systemInstruction = buildSystemInstruction(targetLang);
       const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-      const fallbackModel = env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
+      const fallbackModels = String(
+        env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite,gemini-3.6-flash",
+      )
+        .split(",")
+        .map((s) => s.trim())
+        .filter((m) => m && m !== primaryModel);
 
+      const candidateModels = [primaryModel, ...fallbackModels];
       let usedModel = primaryModel;
-      let geminiResp = await callGemini(primaryModel, env.GEMINI_API_KEY, systemInstruction, sanitized);
+      let geminiResp = null;
 
-      if (
-        !geminiResp.ok &&
-        fallbackModel &&
-        fallbackModel !== primaryModel &&
-        (geminiResp.status === 404 || geminiResp.status === 429 || geminiResp.status === 503)
-      ) {
+      for (let i = 0; i < candidateModels.length; i++) {
+        const model = candidateModels[i];
+        usedModel = model;
+        geminiResp = await callGemini(model, env.GEMINI_API_KEY, systemInstruction, sanitized);
+        if (geminiResp.ok) break;
+        const canRetryNext =
+          i < candidateModels.length - 1 &&
+          (geminiResp.status === 404 || geminiResp.status === 429 || geminiResp.status === 503);
+        if (!canRetryNext) break;
         console.log(
           JSON.stringify({
             event: "gemini_fallback",
-            primaryModel,
-            primaryStatus: geminiResp.status,
-            fallbackModel,
+            failedModel: model,
+            status: geminiResp.status,
+            nextModel: candidateModels[i + 1],
           }),
         );
-        usedModel = fallbackModel;
-        geminiResp = await callGemini(fallbackModel, env.GEMINI_API_KEY, systemInstruction, sanitized);
       }
 
       if (!geminiResp.ok) {
