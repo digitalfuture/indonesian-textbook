@@ -7,6 +7,7 @@ import { useProgressStore } from "../stores/progress";
 import { useLanguageStore } from "../stores/language";
 import { useVocabulary } from "../composables/useVocabulary";
 import { useSpeech } from "../composables/useSpeech";
+import { useTinyASR } from "../composables/useTinyASR";
 import CharacterAvatar from "../components/common/CharacterAvatar.vue";
 import HintableText from "../components/lesson/HintableText.vue";
 import { getCharacterName } from "../utils/characters";
@@ -21,6 +22,9 @@ const progressStore = useProgressStore();
 const langStore = useLanguageStore();
 const { fullDictionary } = useVocabulary();
 const { speak, stop: stopBrowserSpeech, isSpeaking } = useSpeech();
+const asr = useTinyASR();
+
+let inputPrefixBeforeVoice = "";
 
 function getWordLevel(wordId: number): number {
   return progressStore.getWordMemoryLevel(wordId);
@@ -172,7 +176,32 @@ function onVoiceChange(event: Event) {
   if (val) aiStore.setVoice(val);
 }
 
+async function handleToggleMic() {
+  if (asr.state.value === "recording") {
+    await asr.stopRecording();
+    return;
+  }
+  if (asr.state.value === "loading" || asr.state.value === "finalizing") {
+    return;
+  }
+
+  stopAllAudio();
+  inputPrefixBeforeVoice = messageInput.value.trim();
+  const asrLang = langStore.targetLang === "ru" ? "ru" : "id";
+  await asr.startRecording(asrLang, {
+    onTranscript(spoken) {
+      const clean = spoken.trim();
+      messageInput.value = inputPrefixBeforeVoice
+        ? clean
+          ? `${inputPrefixBeforeVoice} ${clean}`
+          : inputPrefixBeforeVoice
+        : clean;
+    },
+  });
+}
+
 onBeforeUnmount(() => {
+  asr.abortRecording();
   stopAllAudio();
 });
 const router = useRouter();
@@ -239,6 +268,7 @@ watch(
 watch(
   () => langStore.targetLang,
   async () => {
+    asr.abortRecording();
     stopAllAudio();
     if (aiStore.status === "ready") {
       await aiStore.resetChat();
@@ -264,6 +294,9 @@ async function scrollToBottom() {
 
 // Отправка сообщения
 async function handleSend() {
+  if (asr.state.value === "recording") {
+    await asr.stopRecording();
+  }
   const text = messageInput.value.trim();
   if (!text || aiStore.isGenerating) return;
 
@@ -280,6 +313,7 @@ async function handleSend() {
 
 // Сброс чата
 async function handleReset() {
+  asr.abortRecording();
   stopAllAudio();
   await aiStore.resetChat();
   pushInitialGreeting();
@@ -650,6 +684,66 @@ function handleCompleteLesson() {
           </div>
         </div>
 
+        <!-- Статус локального распознавания речи TinyASR -->
+        <div
+          v-if="asr.state.value !== 'idle'"
+          class="asr-status-bar fade-in"
+          :class="{
+            'is-recording': asr.state.value === 'recording',
+            'is-error': asr.state.value === 'error',
+          }"
+        >
+          <template v-if="asr.state.value === 'loading'">
+            <div class="asr-status-row">
+              <i class="pi pi-spin pi-spinner"></i>
+              <span>
+                {{
+                  asr.downloadPct.value > 0 && asr.downloadPct.value < 100
+                    ? $t('aiChat.asrDownloading', {
+                        loaded: asr.downloadLoadedMb.value,
+                        total: asr.downloadTotalMb.value,
+                      })
+                    : $t('aiChat.asrLoading')
+                }}
+              </span>
+            </div>
+            <div v-if="asr.downloadPct.value > 0 && asr.downloadPct.value < 100" class="asr-progress-track">
+              <div class="asr-progress-fill" :style="{ width: asr.downloadPct.value + '%' }"></div>
+            </div>
+          </template>
+
+          <template v-else-if="asr.state.value === 'recording'">
+            <div class="asr-status-row asr-row-between">
+              <span class="asr-status-left">
+                <span class="asr-rec-dot" aria-hidden="true"></span>
+                <span>{{ $t('aiChat.asrListening') }}</span>
+              </span>
+              <button type="button" class="asr-stop-pill" @click="handleToggleMic">
+                {{ $t('aiChat.asrStop') }}
+              </button>
+            </div>
+          </template>
+
+          <template v-else-if="asr.state.value === 'finalizing'">
+            <div class="asr-status-row">
+              <i class="pi pi-spin pi-spinner"></i>
+              <span>{{ $t('aiChat.asrFinalizing') }}</span>
+            </div>
+          </template>
+
+          <template v-else-if="asr.state.value === 'error'">
+            <div class="asr-status-row asr-row-between">
+              <span class="asr-status-left">
+                <i class="pi pi-exclamation-triangle"></i>
+                <span>{{ $t('aiChat.asrError.' + (asr.errorCode.value || 'load_failed')) }}</span>
+              </span>
+              <button type="button" class="asr-close-btn" @click="asr.clearError()" aria-label="Close">
+                ×
+              </button>
+            </div>
+          </template>
+        </div>
+
         <!-- Поле ввода -->
         <div class="input-bar">
           <PButton
@@ -667,6 +761,22 @@ function handleCompleteLesson() {
             class="chat-input"
             @keyup.enter="handleSend"
             :disabled="aiStore.isGenerating"
+          />
+          <PButton
+            :icon="
+              asr.state.value === 'recording'
+                ? 'pi pi-stop-circle'
+                : asr.state.value === 'loading' || asr.state.value === 'finalizing'
+                  ? 'pi pi-spin pi-spinner'
+                  : 'pi pi-microphone'
+            "
+            :severity="asr.state.value === 'recording' ? 'danger' : 'secondary'"
+            :outlined="asr.state.value !== 'recording'"
+            rounded
+            :class="{ 'mic-recording-btn': asr.state.value === 'recording' }"
+            :disabled="aiStore.isGenerating || asr.state.value === 'loading' || asr.state.value === 'finalizing'"
+            v-tooltip.top="asr.state.value === 'recording' ? $t('aiChat.asrStop') : $t('aiChat.asrStartTooltip')"
+            @click="handleToggleMic"
           />
           <PButton
             icon="pi pi-send"
@@ -1240,6 +1350,117 @@ function handleCompleteLesson() {
   display: flex;
   gap: 0.5rem;
   align-items: center;
+}
+
+.asr-status-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--p-border-radius-md);
+  background: var(--p-content-hover-background);
+  border: 1px solid var(--p-content-border-color);
+  font-size: 0.8rem;
+  color: var(--p-text-color);
+}
+
+.asr-status-bar.is-recording {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.asr-status-bar.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--p-red-500);
+}
+
+.asr-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.asr-row-between {
+  justify-content: space-between;
+}
+
+.asr-status-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.asr-rec-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  flex-shrink: 0;
+  animation: asrDotPulse 1.1s ease-in-out infinite;
+}
+
+.asr-stop-pill {
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: transparent;
+  color: var(--p-red-500);
+  border-radius: 999px;
+  padding: 0.16rem 0.62rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.asr-stop-pill:hover {
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.asr-close-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.25rem;
+}
+
+.asr-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--p-content-border-color);
+  overflow: hidden;
+}
+
+.asr-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--p-primary-color);
+  transition: width 0.2s ease;
+}
+
+.mic-recording-btn {
+  animation: micRingGlow 1.3s ease-in-out infinite;
+}
+
+@keyframes asrDotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+@keyframes micRingGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.14); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .asr-rec-dot,
+  .mic-recording-btn {
+    animation: none;
+  }
 }
 
 .chat-input {
