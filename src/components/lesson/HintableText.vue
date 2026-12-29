@@ -37,8 +37,8 @@ const popAlign = ref<"center" | "left" | "right">("center");
 function cleanVariants(raw: string): string[] {
   return raw
     .split(/[/,]/)
-    .map((s) => s.replace(/\([^)]*\)/g, "").trim().toLowerCase())
-    .filter((s) => s.length >= 2);
+    .map((s) => s.replace(/\([^)]*\)/g, "").replace(/[?!.,]+$/g, "").trim().toLowerCase())
+    .filter((s) => s.length >= 1);
 }
 
 const vocabLookup = computed(() => {
@@ -133,11 +133,12 @@ const ID_GRAMMAR_HINTS: Record<string, DictionaryWord> = {
 function lookupWord(token: string): DictionaryWord | null {
   if (!matchesTargetScript(token)) return null;
   const lower = token.toLowerCase();
-  if (lower.length < 2) return null;
+  if (lower.length < 1) return null;
 
   const { exact, stems } = vocabLookup.value;
   const direct = exact.get(lower);
   if (direct) return direct;
+  if (lower.length < 2) return null;
 
   if (props.targetLang === "id") {
     if (props.mode !== "dialogue") {
@@ -145,19 +146,75 @@ function lookupWord(token: string): DictionaryWord | null {
       if (grammarHint) return grammarHint;
     }
 
-    // Possessive / definite suffix -nya fallback (e.g. mobilnya -> mobil + -nya)
-    if (lower.endsWith("nya") && lower.length >= 6) {
-      const rootWord = exact.get(lower.slice(0, -3));
+    // Possessive / definite suffix -nya (with or without hyphen, e.g. mobilnya, AC-nya)
+    const nyaMatch = lower.match(/^(.+?)-?nya$/);
+    if (nyaMatch && nyaMatch[1].length >= 2) {
+      const rootWord = exact.get(nyaMatch[1]);
       if (rootWord) {
         const primary = splitTranslationEmphasis(rootWord.translation).primary;
         return {
           ...rootWord,
-          id: -(1000 + rootWord.id),
+          id: -(1000 + Math.abs(rootWord.id)),
           word: token,
           translation: `${primary}, его/её/этот (-nya)`,
           pronunciation: "",
         };
       }
+    }
+
+    // Clitic particles -lah / -kah / -pun (e.g. baiklah -> baik, apakah -> apa)
+    for (const clitic of ["lah", "kah", "pun"]) {
+      if (lower.endsWith(clitic) && lower.length > clitic.length + 2) {
+        const rootWord = exact.get(lower.slice(0, -clitic.length));
+        if (rootWord) return rootWord;
+      }
+    }
+
+    // Superlative ter- (e.g. terdekat -> dekat)
+    if (lower.startsWith("ter") && lower.length >= 6) {
+      const rootWord = exact.get(lower.slice(3));
+      if (rootWord) {
+        const primary = splitTranslationEmphasis(rootWord.translation).primary;
+        return {
+          ...rootWord,
+          id: -(2000 + Math.abs(rootWord.id)),
+          word: token,
+          translation: `самый ${primary} (ter- + ${rootWord.word})`,
+          pronunciation: "",
+        };
+      }
+    }
+
+    // Common Indonesian verbal/nominal affixes resolved strictly to existing dictionary roots
+    const candidateRoots: string[] = [];
+    const prefixes = ["meng", "meny", "mem", "men", "me", "ber", "bel", "be", "di", "pe", "ke"];
+    const suffixes = ["kan", "an", "i"];
+
+    for (const suf of suffixes) {
+      if (lower.endsWith(suf) && lower.length - suf.length >= 3) {
+        candidateRoots.push(lower.slice(0, -suf.length));
+      }
+    }
+    for (const pre of prefixes) {
+      if (lower.startsWith(pre) && lower.length - pre.length >= 3) {
+        const rest = lower.slice(pre.length);
+        candidateRoots.push(rest);
+        for (const suf of suffixes) {
+          if (rest.endsWith(suf) && rest.length - suf.length >= 3) {
+            candidateRoots.push(rest.slice(0, -suf.length));
+          }
+        }
+        // Nasal assimilation roots (mem- -> p, men- -> t, meny- -> s, meng- -> k)
+        if (pre === "mem") candidateRoots.push("p" + rest);
+        if (pre === "men") candidateRoots.push("t" + rest);
+        if (pre === "meny") candidateRoots.push("s" + rest);
+        if (pre === "meng") candidateRoots.push("k" + rest);
+      }
+    }
+
+    for (const cand of candidateRoots) {
+      const found = exact.get(cand);
+      if (found) return found;
     }
   }
 

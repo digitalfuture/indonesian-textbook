@@ -6,6 +6,7 @@ import {
   thematicDictionariesId,
   thematicDictionariesRu,
 } from "../data/thematicVocabulary";
+import { phrasesId, phrasesRu } from "../data/phrases";
 import type { DictionaryWord } from "../utils/types";
 
 function buildFullDictionary(
@@ -14,6 +15,7 @@ function buildFullDictionary(
 ): DictionaryWord[] {
   const thematicThemes =
     targetLang === "id" ? thematicDictionariesId : thematicDictionariesRu;
+  const phrases = targetLang === "id" ? phrasesId : phrasesRu;
   const seen = new Set(
     baseWords.flatMap((w) =>
       w.word
@@ -41,6 +43,26 @@ function buildFullDictionary(
         lessonIds: [],
       });
     }
+  }
+
+  // Also include curated 2-4 word expressions from the app's phrasebook
+  for (const p of phrases) {
+    if (p.phrase.includes("...") || p.phrase.includes("…")) continue;
+    const clean = p.phrase.replace(/[?!.,«»"()]/g, "").replace(/\s+/g, " ").trim();
+    const norm = clean.toLowerCase();
+    const wc = norm.split(" ").length;
+    if (!norm || wc < 2 || wc > 4 || seen.has(norm)) continue;
+    seen.add(norm);
+    extra.push({
+      id: syntheticId--,
+      word: clean,
+      pronunciation: p.pronunciation || "",
+      translation: p.translation,
+      category: "noun",
+      frequency: 0,
+      examples: [],
+      lessonIds: [],
+    });
   }
 
   return [...baseWords, ...extra];
