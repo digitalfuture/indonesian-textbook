@@ -130,18 +130,10 @@ export const useAIStore = defineStore("ai", () => {
         content: m.content.replace(/<[^>]*>/g, ""),
       }));
 
-    const modelMsgIndex =
-      messages.value.push({
-        role: "model",
-        content: "...",
-        rawContent: "",
-      }) - 1;
-
     try {
       let token = await authStore.getIdToken(false);
       if (!token) {
         status.value = "unauthorized";
-        messages.value.splice(modelMsgIndex, 1);
         return;
       }
 
@@ -166,11 +158,14 @@ export const useAIStore = defineStore("ai", () => {
 
       if (resp.status === 401 || resp.status === 403) {
         status.value = "unauthorized";
-        messages.value[modelMsgIndex].content =
-          langStore.interfaceLang === "id"
-            ? "Akses ditolak. Silakan masuk kembali dengan akun pemilik."
-            : "Доступ запрещён. Пожалуйста, войдите снова в аккаунт владельца.";
-        messages.value[modelMsgIndex].error = true;
+        messages.value.push({
+          role: "model",
+          content:
+            langStore.interfaceLang === "id"
+              ? "Akses ditolak. Silakan masuk kembali dengan akun pemilik."
+              : "Доступ запрещён. Пожалуйста, войдите снова в аккаунт владельца.",
+          error: true,
+        });
         return;
       }
 
@@ -178,17 +173,19 @@ export const useAIStore = defineStore("ai", () => {
         const errJson = (await resp.json().catch(() => ({}))) as { error?: string };
         if (errJson.error === "api_key_missing") {
           status.value = "not_configured";
-          messages.value.splice(modelMsgIndex, 1);
           return;
         }
       }
 
       if (resp.status === 429) {
-        messages.value[modelMsgIndex].content =
-          langStore.interfaceLang === "id"
-            ? "Batas permintaan sementara tercapai. Tunggu sebentar lalu coba lagi."
-            : "Достигнут временный лимит запросов. Подождите немного и попробуйте снова.";
-        messages.value[modelMsgIndex].error = true;
+        messages.value.push({
+          role: "model",
+          content:
+            langStore.interfaceLang === "id"
+              ? "Batas permintaan sementara tercapai. Tunggu sebentar lalu coba lagi."
+              : "Достигнут временный лимит запросов. Подождите немного и попробуйте снова.",
+          error: true,
+        });
         return;
       }
 
@@ -204,9 +201,12 @@ export const useAIStore = defineStore("ai", () => {
       };
 
       if (parsed.model) activeModel.value = parsed.model;
-      messages.value[modelMsgIndex].content = parsed.reply || "...";
-      messages.value[modelMsgIndex].recommendedWords = parsed.recommendedWords || [];
-      messages.value[modelMsgIndex].corrections = parsed.corrections || [];
+      messages.value.push({
+        role: "model",
+        content: parsed.reply || "...",
+        recommendedWords: parsed.recommendedWords || [],
+        corrections: parsed.corrections || [],
+      });
 
       const progressStore = useProgressStore();
 
@@ -237,11 +237,14 @@ export const useAIStore = defineStore("ai", () => {
       }
     } catch (e) {
       console.error("[AIChat] Request error:", e);
-      messages.value[modelMsgIndex].content =
-        langStore.interfaceLang === "id"
-          ? "Gagal menerima jawaban dari Gemini Cloud. Coba lagi."
-          : "Не удалось получить ответ от облачного Gemini. Попробуйте ещё раз.";
-      messages.value[modelMsgIndex].error = true;
+      messages.value.push({
+        role: "model",
+        content:
+          langStore.interfaceLang === "id"
+            ? "Gagal menerima jawaban dari Gemini Cloud. Coba lagi."
+            : "Не удалось получить ответ от облачного Gemini. Попробуйте ещё раз.",
+        error: true,
+      });
     } finally {
       isGenerating.value = false;
     }

@@ -125,13 +125,12 @@ watch(
   },
 );
 
-// Автоскролл чата при новых сообщениях
+// Автоскролл чата при новых сообщениях и индикаторе печати
 watch(
-  () => aiStore.messages.length,
+  () => [aiStore.messages.length, aiStore.isGenerating],
   () => {
     scrollToBottom();
   },
-  { deep: true }
 );
 
 async function scrollToBottom() {
