@@ -32,6 +32,12 @@ import {
 } from "../../utils/flowEngine";
 import type { DictionaryWord, Exercise } from "../../utils/types";
 import HintableText from "./HintableText.vue";
+import CharacterAvatar, { type CharacterMood } from "../common/CharacterAvatar.vue";
+import {
+  getCharacterName,
+  pickExerciseCharacter,
+  pickSummaryMascot,
+} from "../../utils/characters";
 
 const props = defineProps<{
   lessonId: number;
@@ -408,6 +414,59 @@ const hintText = computed(() => {
 
 const isLessonFullyCompleted = computed(() =>
   progressStore.isLessonRequirementsMet(props.lessonId),
+);
+
+const stepCharacter = computed(() => {
+  const item = currentItem.value;
+  if (!item) return langStore.targetLang === "ru" ? "anna" : "siti";
+  const contextText =
+    item.kind === "word_cloze" && item.cloze
+      ? `${item.cloze.fullSentence} ${item.cloze.translation}`
+      : item.kind === "lesson_exercise" && item.exercise
+        ? `${item.exercise.question} ${item.exercise.stage2Question || ""} ${expectedAnswerText.value}`
+        : item.word
+          ? `${item.word.word} ${item.word.translation}`
+          : "";
+  return pickExerciseCharacter(contextText, item.uid, langStore.targetLang);
+});
+
+const stepCharacterName = computed(() =>
+  getCharacterName(stepCharacter.value, langStore.interfaceLang),
+);
+
+const stepCharacterMood = computed<CharacterMood>(() => {
+  if (answered.value) {
+    return isCorrect.value ? "happy" : "thinking";
+  }
+  const hasYellow =
+    Boolean(yellowSynonymHint.value) ||
+    Boolean(textYellowParts.value) ||
+    Boolean(buildYellowKind.value) ||
+    clozeYellowParts.value.some((p) => p && p.length > 0);
+  return hasYellow ? "thinking" : "neutral";
+});
+
+const isStepCharacterSpeaking = computed(() => {
+  const item = currentItem.value;
+  if (!item || !isSpeaking.value) return false;
+  if (item.kind === "word_listen" && item.word) {
+    return speakingText.value === item.word.word;
+  }
+  if (item.kind === "word_cloze" && item.cloze) {
+    return speakingText.value === item.cloze.fullSentence;
+  }
+  if (item.kind === "lesson_exercise") {
+    return speakingText.value === expectedAnswerText.value;
+  }
+  return false;
+});
+
+const summaryMascot = computed(() =>
+  pickSummaryMascot(langStore.targetLang, accuracyPct.value),
+);
+
+const summaryMascotName = computed(() =>
+  getCharacterName(summaryMascot.value, langStore.interfaceLang),
 );
 
 const shouldAdvanceToNextLesson = computed(() => {
@@ -1262,31 +1321,44 @@ defineExpose({
         <!-- 3. Word Listen (audio -> native) -->
         <template v-else-if="currentItem.kind === 'word_listen' && currentItem.word">
           <p class="flow-instruction">{{ $t('flow.prompt.listen') }}</p>
-          <div class="flow-listen-controls">
-            <button
-              class="listen-primary-btn"
-              :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.word) }"
-              type="button"
-              @click="speak(currentItem.word.word)"
-            >
-              <i class="pi pi-volume-up"></i>
-              <span>{{ $t('listening.playNormal') }}</span>
-            </button>
-            <button
-              class="listen-slow-btn"
-              :class="{ 'is-speaking': isSlowAudioActive(currentItem.word.word) }"
-              type="button"
-              @click="speakSlow(currentItem.word.word)"
-            >
-              <span class="turtle-emoji">🐢</span>
-              <span>{{ $t('listening.playSlow') }}</span>
-            </button>
-          </div>
-          <div v-if="answered" class="flow-listen-reveal">
-            <strong>{{ currentItem.word.word }}</strong>
-            <span v-if="currentItem.word.pronunciation" class="flow-phonetic">
-              {{ currentItem.word.pronunciation }}
-            </span>
+          <div class="flow-character-scene">
+            <CharacterAvatar
+              variant="full"
+              :character="stepCharacter"
+              :mood="stepCharacterMood"
+              :speaking="isStepCharacterSpeaking"
+              :size="92"
+              :label="stepCharacterName"
+              class="flow-scene-char"
+            />
+            <div class="flow-speech-bubble is-listen">
+              <div class="flow-listen-controls">
+                <button
+                  class="listen-primary-btn"
+                  :class="{ 'is-speaking': isNormalAudioActive(currentItem.word.word) }"
+                  type="button"
+                  @click="speak(currentItem.word.word)"
+                >
+                  <i class="pi pi-volume-up"></i>
+                  <span>{{ $t('listening.playNormal') }}</span>
+                </button>
+                <button
+                  class="listen-slow-btn"
+                  :class="{ 'is-speaking': isSlowAudioActive(currentItem.word.word) }"
+                  type="button"
+                  @click="speakSlow(currentItem.word.word)"
+                >
+                  <span class="turtle-emoji">🐢</span>
+                  <span>{{ $t('listening.playSlow') }}</span>
+                </button>
+              </div>
+              <div v-if="answered" class="flow-listen-reveal">
+                <strong>{{ currentItem.word.word }}</strong>
+                <span v-if="currentItem.word.pronunciation" class="flow-phonetic">
+                  {{ currentItem.word.pronunciation }}
+                </span>
+              </div>
+            </div>
           </div>
         </template>
 
@@ -1299,78 +1371,91 @@ defineExpose({
                 : $t('flow.prompt.clozeSingle')
             }}
           </p>
-          <div :key="currentItem.uid" class="cloze-sentence">
-            <template v-for="(seg, sIdx) in currentItem.cloze.segments" :key="`${currentItem.uid}_${sIdx}`">
-              <HintableText
-                v-if="seg.type === 'text'"
-                class="cloze-text"
-                :text="seg.text"
-                :vocabulary="vocabulary"
-                :target-lang="langStore.targetLang"
-                :get-memory-level="getWordLevel"
-                :flow-zone="flowZone"
-                mode="context"
-                :exclude-word-ids="currentItem.cloze.blankWordIds"
-                :disabled="answered"
-                :pulse-first="showHintOnboarding && sIdx === 0"
-                @hint-opened="onWordHintOpened"
-              />
-              <span v-else class="cloze-blank-wrap">
-                <input
-                  :ref="(el) => setClozeInputRef(el, seg.blankIndex ?? 0)"
-                  v-model="clozeAnswers[seg.blankIndex ?? 0]"
-                  type="text"
-                  class="cloze-inline-input"
-                  :class="{
-                    correct:
-                      (answered && clozeResults[seg.blankIndex ?? 0]?.isCorrect) ||
-                      (!answered && clozeYellowStates[seg.blankIndex ?? 0] === 'green'),
-                    yellow: !answered && clozeYellowStates[seg.blankIndex ?? 0] === 'yellow',
-                    wrong:
-                      answered &&
-                      clozeResults[seg.blankIndex ?? 0] &&
-                      !clozeResults[seg.blankIndex ?? 0].isCorrect,
-                  }"
-                  :style="{
-                    width:
-                      answered &&
-                      clozeResults[seg.blankIndex ?? 0] &&
-                      !clozeResults[seg.blankIndex ?? 0].isCorrect
-                        ? `calc(${Math.max((clozeAnswers[seg.blankIndex ?? 0] || '').length, 1)}ch + 1.15rem)`
-                        : Math.max(seg.text.length + 2.5, 6.5) + 'ch',
-                  }"
-                  :disabled="answered"
-                  :placeholder="
-                    showHint
-                      ? seg.text.length <= 2
-                        ? seg.text[0] + '…'
-                        : seg.text.slice(0, 2) + '…'
-                      : '…'
-                  "
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  :autofocus="(seg.blankIndex ?? 0) === 0"
-                />
-                <span
-                  v-if="
-                    answered &&
-                    clozeResults[seg.blankIndex ?? 0] &&
-                    !clozeResults[seg.blankIndex ?? 0].isCorrect
-                  "
-                  class="cloze-correction"
-                >
-                  {{ seg.text }}
+          <div class="flow-character-scene">
+            <CharacterAvatar
+              variant="full"
+              :character="stepCharacter"
+              :mood="stepCharacterMood"
+              :speaking="isStepCharacterSpeaking"
+              :size="92"
+              :label="stepCharacterName"
+              class="flow-scene-char"
+            />
+            <div class="flow-speech-bubble">
+              <div :key="currentItem.uid" class="cloze-sentence">
+                <template v-for="(seg, sIdx) in currentItem.cloze.segments" :key="`${currentItem.uid}_${sIdx}`">
+                  <HintableText
+                    v-if="seg.type === 'text'"
+                    class="cloze-text"
+                    :text="seg.text"
+                    :vocabulary="vocabulary"
+                    :target-lang="langStore.targetLang"
+                    :get-memory-level="getWordLevel"
+                    :flow-zone="flowZone"
+                    mode="context"
+                    :exclude-word-ids="currentItem.cloze.blankWordIds"
+                    :disabled="answered"
+                    :pulse-first="showHintOnboarding && sIdx === 0"
+                    @hint-opened="onWordHintOpened"
+                  />
+                  <span v-else class="cloze-blank-wrap">
+                    <input
+                      :ref="(el) => setClozeInputRef(el, seg.blankIndex ?? 0)"
+                      v-model="clozeAnswers[seg.blankIndex ?? 0]"
+                      type="text"
+                      class="cloze-inline-input"
+                      :class="{
+                        correct:
+                          (answered && clozeResults[seg.blankIndex ?? 0]?.isCorrect) ||
+                          (!answered && clozeYellowStates[seg.blankIndex ?? 0] === 'green'),
+                        yellow: !answered && clozeYellowStates[seg.blankIndex ?? 0] === 'yellow',
+                        wrong:
+                          answered &&
+                          clozeResults[seg.blankIndex ?? 0] &&
+                          !clozeResults[seg.blankIndex ?? 0].isCorrect,
+                      }"
+                      :style="{
+                        width:
+                          answered &&
+                          clozeResults[seg.blankIndex ?? 0] &&
+                          !clozeResults[seg.blankIndex ?? 0].isCorrect
+                            ? `calc(${Math.max((clozeAnswers[seg.blankIndex ?? 0] || '').length, 1)}ch + 1.15rem)`
+                            : Math.max(seg.text.length + 2.5, 6.5) + 'ch',
+                      }"
+                      :disabled="answered"
+                      :placeholder="
+                        showHint
+                          ? seg.text.length <= 2
+                            ? seg.text[0] + '…'
+                            : seg.text.slice(0, 2) + '…'
+                          : '…'
+                      "
+                      autocomplete="off"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      :autofocus="(seg.blankIndex ?? 0) === 0"
+                    />
+                    <span
+                      v-if="
+                        answered &&
+                        clozeResults[seg.blankIndex ?? 0] &&
+                        !clozeResults[seg.blankIndex ?? 0].isCorrect
+                      "
+                      class="cloze-correction"
+                    >
+                      {{ seg.text }}
+                    </span>
+                  </span>
+                </template>
+              </div>
+              <p class="cloze-translation">
+                <span>{{ currentItem.cloze.translation }}</span>
+                <span v-if="currentItem.cloze.registerHint" class="cloze-register-note">
+                  ({{ currentItem.cloze.registerHint }})
                 </span>
-              </span>
-            </template>
+              </p>
+            </div>
           </div>
-          <p class="cloze-translation">
-            <span>{{ currentItem.cloze.translation }}</span>
-            <span v-if="currentItem.cloze.registerHint" class="cloze-register-note">
-              ({{ currentItem.cloze.registerHint }})
-            </span>
-          </p>
 
           <!-- Yellow Traffic-Light Nudge for valid synonym or single-letter typo in cloze -->
           <div
@@ -1431,43 +1516,56 @@ defineExpose({
                 : $t('flow.prompt.exercise')
             }}
           </p>
-          <h3
-            class="flow-exercise-question"
-            :class="{ 'has-emphasis': exerciseQuestionHasEmphasis }"
-          >
-            <template v-for="(part, pIdx) in exerciseQuestionParts" :key="pIdx">
-              <strong v-if="part.bold" class="eq-focus-phrase">
-                <HintableText
-                  v-if="currentItem.exerciseMode === 'choice'"
-                  :text="part.text"
-                  :vocabulary="vocabulary"
-                  :target-lang="langStore.targetLang"
-                  :get-memory-level="getWordLevel"
-                  :flow-zone="flowZone"
-                  mode="context"
-                  :disabled="answered"
-                  :pulse-first="showHintOnboarding && pIdx === firstBoldQuestionPartIdx"
-                  @hint-opened="onWordHintOpened"
-                />
-                <template v-else>{{ part.text }}</template>
-              </strong>
-              <span v-else class="eq-prompt-text">
-                <HintableText
-                  v-if="currentItem.exerciseMode === 'choice' && !exerciseQuestionHasEmphasis"
-                  :text="part.text"
-                  :vocabulary="vocabulary"
-                  :target-lang="langStore.targetLang"
-                  :get-memory-level="getWordLevel"
-                  :flow-zone="flowZone"
-                  mode="context"
-                  :disabled="answered"
-                  :pulse-first="showHintOnboarding && pIdx === 0"
-                  @hint-opened="onWordHintOpened"
-                />
-                <template v-else>{{ part.text }}</template>
-              </span>
-            </template>
-          </h3>
+          <div class="flow-character-scene">
+            <CharacterAvatar
+              variant="full"
+              :character="stepCharacter"
+              :mood="stepCharacterMood"
+              :speaking="isStepCharacterSpeaking"
+              :size="92"
+              :label="stepCharacterName"
+              class="flow-scene-char"
+            />
+            <div class="flow-speech-bubble">
+              <h3
+                class="flow-exercise-question"
+                :class="{ 'has-emphasis': exerciseQuestionHasEmphasis }"
+              >
+                <template v-for="(part, pIdx) in exerciseQuestionParts" :key="pIdx">
+                  <strong v-if="part.bold" class="eq-focus-phrase">
+                    <HintableText
+                      v-if="currentItem.exerciseMode === 'choice'"
+                      :text="part.text"
+                      :vocabulary="vocabulary"
+                      :target-lang="langStore.targetLang"
+                      :get-memory-level="getWordLevel"
+                      :flow-zone="flowZone"
+                      mode="context"
+                      :disabled="answered"
+                      :pulse-first="showHintOnboarding && pIdx === firstBoldQuestionPartIdx"
+                      @hint-opened="onWordHintOpened"
+                    />
+                    <template v-else>{{ part.text }}</template>
+                  </strong>
+                  <span v-else class="eq-prompt-text">
+                    <HintableText
+                      v-if="currentItem.exerciseMode === 'choice' && !exerciseQuestionHasEmphasis"
+                      :text="part.text"
+                      :vocabulary="vocabulary"
+                      :target-lang="langStore.targetLang"
+                      :get-memory-level="getWordLevel"
+                      :flow-zone="flowZone"
+                      mode="context"
+                      :disabled="answered"
+                      :pulse-first="showHintOnboarding && pIdx === 0"
+                      @hint-opened="onWordHintOpened"
+                    />
+                    <template v-else>{{ part.text }}</template>
+                  </span>
+                </template>
+              </h3>
+            </div>
+          </div>
         </template>
 
         <!-- One-time onboarding tip showing how dashed word hints work -->
@@ -1846,7 +1944,15 @@ defineExpose({
     <!-- Lesson Summary / Completion Screen -->
     <div v-else class="flow-summary content-card fade-in">
       <div class="summary-hero">
-        <div class="summary-icon"><i class="pi pi-check-circle"></i></div>
+        <div class="summary-mascot-wrap">
+          <CharacterAvatar
+            variant="full"
+            :character="summaryMascot"
+            mood="happy"
+            :size="112"
+            :label="summaryMascotName"
+          />
+        </div>
         <h2>{{ $t('flow.summary.title') }}</h2>
         <p class="summary-sub">
           {{ $t('flow.summary.subtitle', { accuracy: accuracyPct, steps: totalAttempts }) }}
@@ -2131,6 +2237,75 @@ defineExpose({
   text-align: center;
   padding: 0.6rem 0.25rem;
   overflow: visible;
+}
+
+/* Character + Speech Bubble Scene (horizontal for 1-screen fit) */
+.flow-character-scene {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.9rem;
+  max-width: 660px;
+  margin: 0.15rem auto 0;
+  overflow: visible;
+}
+
+.flow-scene-char {
+  flex-shrink: 0;
+}
+
+.flow-speech-bubble {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 540px;
+  padding: 0.72rem 1.05rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border);
+  text-align: left;
+  overflow: visible;
+}
+
+.flow-speech-bubble.is-listen {
+  text-align: center;
+}
+
+.flow-speech-bubble::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  bottom: 18px;
+  width: 0;
+  height: 0;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-right: 9px solid var(--border);
+}
+
+.flow-speech-bubble::after {
+  content: "";
+  position: absolute;
+  left: -7px;
+  bottom: 19px;
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-right: 8px solid var(--bg-subtle);
+}
+
+.flow-speech-bubble .cloze-sentence {
+  margin: 0 0 0.45rem;
+  line-height: 1.95;
+}
+
+.flow-speech-bubble .cloze-translation {
+  justify-content: flex-start;
+}
+
+.flow-speech-bubble .flow-listen-reveal {
+  margin-top: 0.55rem;
 }
 
 .hint-onboarding-tip {
@@ -3015,17 +3190,11 @@ defineExpose({
   text-align: center;
 }
 
-.summary-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 999px;
-  background: var(--success-soft);
-  color: var(--success);
-  font-size: 1.6rem;
+.summary-mascot-wrap {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.55rem;
 }
 
 .summary-hero h2 {
@@ -3201,6 +3370,18 @@ defineExpose({
 }
 
 @media (max-width: 600px) {
+  .flow-character-scene {
+    gap: 0.6rem;
+  }
+
+  .flow-scene-char {
+    height: 72px !important;
+  }
+
+  .flow-speech-bubble {
+    padding: 0.6rem 0.8rem;
+  }
+
   .flow-options-grid {
     grid-template-columns: 1fr;
   }

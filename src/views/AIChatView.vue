@@ -6,6 +6,8 @@ import { useProgressStore } from "../stores/progress";
 import { useLanguageStore } from "../stores/language";
 import { useSpeech } from "../composables/useSpeech";
 import { vocabulary } from "../data/vocabulary";
+import CharacterAvatar from "../components/common/CharacterAvatar.vue";
+import { getCharacterName } from "../utils/characters";
 
 const props = defineProps<{
   lessonMode?: boolean;
@@ -14,15 +16,41 @@ const props = defineProps<{
 const aiStore = useAIStore();
 const progressStore = useProgressStore();
 const langStore = useLanguageStore();
-const { speak } = useSpeech();
+const { speak, isSpeaking } = useSpeech();
 
-function speakAIMessage(content: string) {
+const activeSpokenIdx = ref<number | null>(null);
+
+const mentorMascot = computed(() =>
+  langStore.targetLang === "ru" ? "udod" : "cendrawasih",
+);
+const mentorMascotName = computed(() =>
+  getCharacterName(mentorMascot.value, langStore.interfaceLang),
+);
+const mentorCharacter = computed(() =>
+  langStore.targetLang === "ru" ? "anna" : "siti",
+);
+const mentorCharacterName = computed(() =>
+  getCharacterName(mentorCharacter.value, langStore.interfaceLang),
+);
+const learnerCharacter = computed(() =>
+  langStore.targetLang === "ru" ? "budi" : "ivan",
+);
+const learnerCharacterName = computed(() =>
+  getCharacterName(learnerCharacter.value, langStore.interfaceLang),
+);
+
+function speakAIMessage(content: string, idx: number) {
+  activeSpokenIdx.value = idx;
   // Strip HTML tags
   const plainText = content.replace(/<[^>]*>/g, "");
-  // If text has / translation separator (e.g. Indonesian / Russian), speak only Indonesian part
-  const indonesianPart = plainText.split(/\s*\/\s*/)[0].trim();
-  speak(indonesianPart || plainText);
+  // If text has / translation separator (e.g. Indonesian / Russian), speak only target language part
+  const targetPart = plainText.split(/\s*\/\s*/)[0].trim();
+  speak(targetPart || plainText);
 }
+
+watch(isSpeaking, (speaking) => {
+  if (!speaking) activeSpokenIdx.value = null;
+});
 const route = useRoute();
 const router = useRouter();
 
@@ -133,8 +161,17 @@ function handleCompleteLesson() {
 <template>
   <div class="ai-chat-view" :class="{ 'lesson-mode': lessonMode }">
     <div class="chat-header" v-if="!lessonMode">
-      <h2><i class="pi pi-comments"></i> {{ $t('aiChat.title') }}</h2>
-      <p class="subtitle">Практика разговорной речи с Gemini Nano</p>
+      <CharacterAvatar
+        variant="full"
+        :character="mentorMascot"
+        :size="62"
+        :label="mentorMascotName"
+        class="chat-header-mascot"
+      />
+      <div class="chat-header-text">
+        <h2><i class="pi pi-comments"></i> {{ $t('aiChat.title') }}</h2>
+        <p class="subtitle">Практика разговорной речи с Gemini Nano</p>
+      </div>
     </div>
 
     <!-- Заглушка: встроенный ИИ не поддерживается -->
@@ -209,57 +246,84 @@ function handleCompleteLesson() {
           class="message-wrapper"
           :class="msg.role"
         >
-          <div class="message-bubble" :class="{ 'error-bubble': msg.error }">
-            <div class="bubble-header">
-              <span class="avatar-tag">{{ msg.role === 'user' ? 'Я' : 'AI' }}</span>
-              <button
-                v-if="msg.role === 'model'"
-                class="bubble-audio-btn"
-                @click.stop="speakAIMessage(msg.content)"
-                title="Прослушать ответ"
-              >
-                🔊
-              </button>
-            </div>
-            <div class="message-content" v-html="msg.content"></div>
-          </div>
+          <div class="chat-msg-row">
+            <CharacterAvatar
+              variant="full"
+              :character="msg.role === 'user' ? learnerCharacter : mentorCharacter"
+              :flip="msg.role === 'user'"
+              :speaking="msg.role === 'model' && isSpeaking && activeSpokenIdx === idx"
+              :size="msg.role === 'user' ? 64 : 68"
+              :label="msg.role === 'user' ? learnerCharacterName : mentorCharacterName"
+              class="chat-msg-char"
+            />
+            <div class="chat-msg-body">
+              <div class="message-bubble" :class="{ 'error-bubble': msg.error }">
+                <div class="bubble-header">
+                  <span class="avatar-tag">
+                    {{ msg.role === 'user' ? learnerCharacterName : mentorCharacterName }}
+                  </span>
+                  <button
+                    v-if="msg.role === 'model'"
+                    class="bubble-audio-btn"
+                    @click.stop="speakAIMessage(msg.content, idx)"
+                    title="Прослушать ответ"
+                  >
+                    🔊
+                  </button>
+                </div>
+                <div class="message-content" v-html="msg.content"></div>
+              </div>
 
-          <!-- Исправление ошибок (показывается под сообщением ИИ, если ИИ нашел ошибку в предыдущем шаге пользователя) -->
-          <div
-            v-if="msg.role === 'model' && msg.corrections && msg.corrections.length > 0"
-            class="corrections-wrapper fade-in"
-          >
-            <div class="corrections-header">
-              <i class="pi pi-info-circle"></i> {{ $t('aiChat.corrections') }}
-            </div>
-            <div
-              v-for="(corr, cidx) in msg.corrections"
-              :key="cidx"
-              class="correction-item"
-            >
-              <span class="wrong-phrase">«{{ corr.word }}»</span>
-              <i class="pi pi-arrow-right"></i>
-              <span class="right-phrase">{{ corr.correctForm }}</span>
-              <button
-                class="audio-btn-inline"
-                @click.stop="speak(corr.correctForm)"
-                title="Прослушать"
+              <!-- Исправление ошибок (показывается под сообщением ИИ, если ИИ нашел ошибку в предыдущем шаге пользователя) -->
+              <div
+                v-if="msg.role === 'model' && msg.corrections && msg.corrections.length > 0"
+                class="corrections-wrapper fade-in"
               >
-                🔊
-              </button>
-              <p class="correction-explain">{{ corr.explanation }}</p>
+                <div class="corrections-header">
+                  <i class="pi pi-info-circle"></i> {{ $t('aiChat.corrections') }}
+                </div>
+                <div
+                  v-for="(corr, cidx) in msg.corrections"
+                  :key="cidx"
+                  class="correction-item"
+                >
+                  <span class="wrong-phrase">«{{ corr.word }}»</span>
+                  <i class="pi pi-arrow-right"></i>
+                  <span class="right-phrase">{{ corr.correctForm }}</span>
+                  <button
+                    class="audio-btn-inline"
+                    @click.stop="speak(corr.correctForm)"
+                    title="Прослушать"
+                  >
+                    🔊
+                  </button>
+                  <p class="correction-explain">{{ corr.explanation }}</p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- Анимация печати -->
         <div v-if="aiStore.isGenerating" class="message-wrapper model typing">
-          <div class="message-bubble">
-            <span class="avatar-tag">AI</span>
-            <div class="typing-indicator">
-              <span></span>
-              <span></span>
-              <span></span>
+          <div class="chat-msg-row">
+            <CharacterAvatar
+              variant="full"
+              :character="mentorCharacter"
+              mood="thinking"
+              :size="68"
+              :label="mentorCharacterName"
+              class="chat-msg-char"
+            />
+            <div class="chat-msg-body">
+              <div class="message-bubble">
+                <span class="avatar-tag">{{ mentorCharacterName }}</span>
+                <div class="typing-indicator">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -349,7 +413,18 @@ function handleCompleteLesson() {
 }
 
 .chat-header {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
   margin-bottom: 1rem;
+}
+
+.chat-header-mascot {
+  flex-shrink: 0;
+}
+
+.chat-header-text {
+  min-width: 0;
 }
 
 .chat-header h2 {
@@ -497,7 +572,7 @@ function handleCompleteLesson() {
 .message-wrapper {
   display: flex;
   flex-direction: column;
-  max-width: 75%;
+  max-width: 82%;
 }
 
 .message-wrapper.user {
@@ -506,6 +581,26 @@ function handleCompleteLesson() {
 
 .message-wrapper.model {
   align-self: flex-start;
+}
+
+.chat-msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.message-wrapper.user .chat-msg-row {
+  flex-direction: row-reverse;
+}
+
+.chat-msg-char {
+  flex-shrink: 0;
+}
+
+.chat-msg-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .message-bubble {
@@ -768,5 +863,19 @@ function handleCompleteLesson() {
   0% { transform: scale(1); }
   50% { transform: scale(1.03); box-shadow: 0 0 10px rgba(var(--p-success-500-rgb), 0.5); }
   100% { transform: scale(1); }
+}
+
+@media (max-width: 600px) {
+  .message-wrapper {
+    max-width: 94%;
+  }
+
+  .chat-msg-char {
+    height: 54px !important;
+  }
+
+  .chat-header-mascot {
+    height: 50px !important;
+  }
 }
 </style>

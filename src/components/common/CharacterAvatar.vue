@@ -126,9 +126,18 @@ const imageSrc = computed(
   animation: fullCharTalk 1.15s ease-in-out infinite;
 }
 
+.char-sprite.variant-full.is-happy:not(.is-speaking) {
+  animation: fullCharHappy 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
 .char-sprite.variant-full.is-speaking .char-img {
   filter: drop-shadow(0 0 10px var(--char-ring, var(--primary)))
     drop-shadow(0 4px 10px rgba(0, 0, 0, 0.28));
+}
+
+.char-sprite.variant-full.is-happy .char-img {
+  filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.45))
+    drop-shadow(0 4px 8px rgba(0, 0, 0, 0.22));
 }
 
 .char-sprite.variant-full.is-thinking .char-img {
@@ -167,8 +176,24 @@ const imageSrc = computed(
   }
 }
 
+@keyframes fullCharHappy {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  38% {
+    transform: translateY(-8px) scale(1.06);
+  }
+  70% {
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .char-sprite.variant-full.is-speaking {
+  .char-sprite.variant-full.is-speaking,
+  .char-sprite.variant-full.is-happy {
     animation: none;
   }
 }

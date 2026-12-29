@@ -97,3 +97,104 @@ export function resolveCharacterId(
 export function getCharacterGender(id: CharacterId): CharacterGender {
   return CHARACTER_GENDER[id] || "male";
 }
+
+const CHARACTER_LABELS: Record<CharacterId, { ru: string; id: string }> = {
+  ivan: { ru: "Иван", id: "Ivan" },
+  anna: { ru: "Анна", id: "Anna" },
+  siti: { ru: "Сити", id: "Siti" },
+  putri: { ru: "Путри", id: "Putri" },
+  budi: { ru: "Буди", id: "Budi" },
+  ari: { ru: "Ари", id: "Ari" },
+  ratna: { ru: "Бу Ратна", id: "Bu Ratna" },
+  hendra: { ru: "Пак Хендра", id: "Pak Hendra" },
+  cendrawasih: { ru: "Чендравасих", id: "Cendrawasih" },
+  kanguru: { ru: "Кенгуру", id: "Kanguru Pohon" },
+  udod: { ru: "Удод", id: "Burung Hudhud" },
+  burunduk: { ru: "Бурундук", id: "Tupai Tanah" },
+};
+
+export function getCharacterName(id: CharacterId, interfaceLang = "ru"): string {
+  const entry = CHARACTER_LABELS[id];
+  if (!entry) return id;
+  return interfaceLang === "id" ? entry.id : entry.ru;
+}
+
+function stableHash(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+const ID_FLOW_POOL: CharacterId[] = [
+  "siti",
+  "budi",
+  "putri",
+  "ari",
+  "ratna",
+  "hendra",
+  "ivan",
+  "anna",
+  "cendrawasih",
+  "kanguru",
+];
+
+const RU_FLOW_POOL: CharacterId[] = [
+  "anna",
+  "ivan",
+  "budi",
+  "siti",
+  "udod",
+  "burunduk",
+];
+
+/**
+ * Picks a context-appropriate, deterministic full-body character for a flow exercise step
+ * so characters match the sentence situation (school -> Putri, market/food -> Bu Ratna,
+ * formal/doctor/Pak -> Pak Hendra, travel -> Ivan/Anna, animals/nature -> mascots).
+ */
+export function pickExerciseCharacter(
+  contextText: string,
+  seedKey: string,
+  targetLang: string,
+): CharacterId {
+  const txt = (contextText || "").toLowerCase();
+  const h = stableHash(seedKey || txt);
+
+  if (targetLang === "id") {
+    if (/\b(pak|bapak|beliau|dokter|apotek|obat|sakit|perawat|врач|доктор|лекарств|уважаем)\b/i.test(txt)) {
+      return "hendra";
+    }
+    if (/\b(ibu|bu\b|makan|nasi|minum|kopi|teh|pasar|beli|harga|murah|mahal|buah|masak|koki|еда|рис|рынок|готов|повар|мама)\b/i.test(txt)) {
+      return "ratna";
+    }
+    if (/\b(sekolah|siswa|belajar|anak|kecil|bermain|satu|dua|tiga|школ|ученик|ребёнок|числ)\b/i.test(txt)) {
+      return "putri";
+    }
+    if (/\b(rusia|hotel|bandara|kamar|paspor|ivan|иван|росси|отел|аэропорт)\b/i.test(txt)) {
+      return h % 2 === 0 ? "ivan" : "anna";
+    }
+    if (/\b(musik|hp|telepon|jalan-jalan|kamu|aku|teman|неформальн|друг)\b/i.test(txt)) {
+      return h % 2 === 0 ? "ari" : "budi";
+    }
+    if (/\b(kucing|anjing|burung|ikan|hutan|pohon|bunga|кошк|собак|птиц|лес|животн)\b/i.test(txt)) {
+      return h % 2 === 0 ? "cendrawasih" : "kanguru";
+    }
+    return ID_FLOW_POOL[h % ID_FLOW_POOL.length];
+  }
+
+  // Russian-learning mode (ID -> RU)
+  if (/\b(птиц|лес|животн|собак|кошк|медведь|burung|hutan|hewan)\b/i.test(txt)) {
+    return h % 2 === 0 ? "udod" : "burunduk";
+  }
+  return RU_FLOW_POOL[h % RU_FLOW_POOL.length];
+}
+
+export function pickSummaryMascot(targetLang: string, accuracyPct: number): CharacterId {
+  if (targetLang === "ru") {
+    return accuracyPct >= 85 ? "udod" : "burunduk";
+  }
+  return accuracyPct >= 85 ? "cendrawasih" : "kanguru";
+}
