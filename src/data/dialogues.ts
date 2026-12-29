@@ -287,8 +287,8 @@ export const dialoguesId: DialogueItem[] = [
   },
   {
     id: "d-taxi",
-    titleRu: "Поездка на такси / Grab",
-    titleId: "Naik Taksi / Ojek Online",
+    titleRu: "Поездка на такси",
+    titleId: "Naik Taksi",
     category: "questions",
     icon: "🚕",
     descriptionRu: "Разговор с водителем такси: указание адреса, просьба включить кондиционер",
