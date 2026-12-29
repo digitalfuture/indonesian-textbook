@@ -18,6 +18,8 @@ function parseArgs(argv) {
     force: false,
     multiSpeaker: false,
     model: null,
+    style: null,
+    keepWav: null,
     delayMs: 4200,
     only: null,
   };
@@ -33,6 +35,14 @@ function parseArgs(argv) {
       args.model = argv[++i];
     } else if (a.startsWith("--model=")) {
       args.model = a.slice(8);
+    } else if (a === "--style" && argv[i + 1]) {
+      args.style = argv[++i];
+    } else if (a.startsWith("--style=")) {
+      args.style = a.slice(8);
+    } else if (a === "--keep-wav" && argv[i + 1]) {
+      args.keepWav = argv[++i];
+    } else if (a.startsWith("--keep-wav=")) {
+      args.keepWav = a.slice(11);
     } else if (a === "--delay" && argv[i + 1]) {
       const parsed = Number(argv[++i]);
       if (Number.isFinite(parsed) && parsed >= 0) args.delayMs = parsed;
@@ -409,11 +419,12 @@ async function callGeminiTTSWithFallback(apiKey, label, models, bodyBuilder) {
   throw lastErr || new Error(`Failed to synthesize ${label}`);
 }
 
-async function synthesizeLine(apiKey, entry, models) {
+async function synthesizeLine(apiKey, entry, models, styleOverride = null) {
   const style =
-    entry.targetLang === "ru"
+    styleOverride ||
+    (entry.targetLang === "ru"
       ? "warm, clear, natural conversational Russian at moderate learner-friendly pace"
-      : "warm, clear, natural conversational Indonesian at moderate learner-friendly pace";
+      : "warm, clear, natural conversational Indonesian at moderate learner-friendly pace");
 
   return callGeminiTTSWithFallback(apiKey, entry.relPath, models, (model) => ({
     model,
@@ -443,7 +454,14 @@ async function synthesizeLine(apiKey, entry, models) {
   }));
 }
 
-async function synthesizeDialogueMultiSpeaker(apiKey, dialogueId, lines, models) {
+async function synthesizeDialogueMultiSpeaker(
+  apiKey,
+  dialogueId,
+  lines,
+  models,
+  styleOverride = null,
+  keepWavPath = null,
+) {
   const voiceA = lines.find((l) => l.speaker === "A")?.voice;
   const voiceB = lines.find((l) => l.speaker === "B")?.voice;
   if (!voiceA || !voiceB) {
@@ -467,9 +485,10 @@ async function synthesizeDialogueMultiSpeaker(apiKey, dialogueId, lines, models)
                 type: "speech_metadata",
                 speaker: e.speaker,
                 style:
-                  e.targetLang === "ru"
+                  styleOverride ||
+                  (e.targetLang === "ru"
                     ? "warm, clear, natural conversational Russian at moderate learner-friendly pace"
-                    : "warm, clear, natural conversational Indonesian at moderate learner-friendly pace",
+                    : "warm, clear, natural conversational Indonesian at moderate learner-friendly pace"),
               },
             ],
           })),
@@ -492,6 +511,10 @@ async function synthesizeDialogueMultiSpeaker(apiKey, dialogueId, lines, models)
   mkdirSync(resolve(OUT_ROOT, dialogueId), { recursive: true });
   const fullWavPath = resolve(OUT_ROOT, `.${dialogueId}.full.wav`);
   writeFileSync(fullWavPath, Buffer.from(wav));
+  if (keepWavPath) {
+    mkdirSync(dirname(keepWavPath), { recursive: true });
+    writeFileSync(keepWavPath, Buffer.from(wav));
+  }
 
   let totalBytes = 0;
   try {
@@ -682,7 +705,7 @@ async function main() {
         console.log(
           `[${dIdx + 1}/${dialogueEntries.length}] TTS(1) ${entry.relPath} | ${entry.charId} (${entry.voice})`,
         );
-        const { wav, model } = await synthesizeLine(apiKey, entry, models);
+        const { wav, model } = await synthesizeLine(apiKey, entry, models, args.style);
         const tmpPath = `${entry.outPath}.tmp.mp3`;
         try {
           await encodeWavToMp3(wav, tmpPath);
@@ -705,7 +728,14 @@ async function main() {
         console.log(
           `[${dIdx + 1}/${dialogueEntries.length}] MULTI  ${did} (${lines.length} lines, ${missing.length} missing)`,
         );
-        const bytes = await synthesizeDialogueMultiSpeaker(apiKey, did, lines, models);
+        const bytes = await synthesizeDialogueMultiSpeaker(
+          apiKey,
+          did,
+          lines,
+          models,
+          args.style,
+          args.keepWav,
+        );
         totalBytes += bytes;
         generated += lines.length;
       }
