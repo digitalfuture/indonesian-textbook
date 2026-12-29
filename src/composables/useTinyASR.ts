@@ -50,155 +50,8 @@ const MODEL_BY_LANG: Record<TinyASRLang, ModelPackInfo> = {
 
 const SILERO_VAD_APPROX_BYTES = 1_936_861;
 
-// Single-threaded TinyASR WASM worker (no SharedArrayBuffer / no COOP-COEP needed,
+// Single-threaded TinyASR engine (no COOP/COEP headers needed,
 // so Firebase Google Sign-In popup stays completely unaffected).
-const WORKER_SCRIPT = `
-let MEM = null;
-let x = null;
-const models = {};
-const BEAM = 1;
-let S = 0;
-let M = 0;
-let vad = null;
-
-const mem = () => new Uint8Array(MEM.buffer);
-function str(p) {
-  if (!p) return null;
-  const m = mem();
-  let e = p;
-  while (m[e]) e++;
-  return new TextDecoder().decode(m.slice(p, e));
-}
-function put(b) {
-  const p = x.tinyasr_alloc(b.length);
-  mem().set(b, p);
-  return [p, b.length];
-}
-function cstr(s) {
-  return put(new TextEncoder().encode(s + "\\0"));
-}
-function free(pair) {
-  x.tinyasr_dealloc(pair[0], pair[1]);
-}
-function withPcm(a, f) {
-  const p = x.tinyasr_alloc(a.length * 4);
-  new Float32Array(MEM.buffer, p, a.length).set(a);
-  try {
-    return f(p);
-  } finally {
-    x.tinyasr_dealloc(p, a.length * 4);
-  }
-}
-function load(file, buf) {
-  if (models[file]) return;
-  const a = put(new Uint8Array(buf));
-  const v = put(vad);
-  const err = x.tinyasr_alloc(256);
-  mem()[err] = 0;
-  const m = x.tinyasr_load(a[0], a[1], v[0], v[1], err, 256);
-  free(a);
-  free(v);
-  const e = str(err);
-  x.tinyasr_dealloc(err, 256);
-  if (!m) throw new Error(e || "could not load " + file);
-  models[file] = m;
-}
-function createSession(lang) {
-  const l = cstr(lang || "");
-  const err = x.tinyasr_alloc(512);
-  mem()[err] = 0;
-  const p = x.tinyasr_session_new(M, l[0], x.tinyasr_clock(), BEAM, 0, err, 512);
-  const e = str(err);
-  free(l);
-  x.tinyasr_dealloc(err, 512);
-  if (!p) throw new Error(e || "could not start recognition");
-  return p;
-}
-function stopCurrent() {
-  if (!S) return;
-  const raw = str(x.tinyasr_session_finish(S));
-  postMessage({ type: "events", ev: raw ? JSON.parse(raw) : [] });
-  x.tinyasr_session_free(S);
-  S = 0;
-}
-
-onmessage = async (ev) => {
-  const m = ev.data;
-  try {
-    if (m.type === "init") {
-      vad = new Uint8Array(m.vad);
-      const now = () => performance.now() / 1000;
-      const ex = new WebAssembly.Instance(new WebAssembly.Module(m.wasm), { env: { now } }).exports;
-      MEM = ex.memory;
-      x = ex;
-      postMessage({ type: "ready" });
-    } else if (m.type === "model") {
-      load(m.file, m.buf);
-      postMessage({ type: "loaded", file: m.file });
-    } else if (m.type === "start") {
-      stopCurrent();
-      M = models[m.file];
-      if (!M) throw new Error("model not loaded: " + m.file);
-      S = createSession(m.lang);
-      postMessage({ type: "started" });
-    } else if (m.type === "audio") {
-      if (S) {
-        const raw = str(withPcm(m.x, (p) => x.tinyasr_session_push(S, p, m.x.length)));
-        postMessage({ type: "events", ev: raw ? JSON.parse(raw) : [] });
-      }
-    } else if (m.type === "stop") {
-      stopCurrent();
-      postMessage({ type: "stopped" });
-    }
-  } catch (err) {
-    postMessage({ type: "error", text: String((err && err.stack) || err) });
-  }
-};
-`;
-
-const WORKLET_PROCESSOR_SCRIPT = `
-class TinyASRResampler extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.r = sampleRate / 16000;
-    this.t = 0;
-    this.p = 0;
-    this.q = 0;
-    this.o = [];
-  }
-  process(inputs) {
-    const c = inputs[0] && inputs[0][0];
-    if (!c) return true;
-    const r = this.r;
-    const n = c.length;
-    const x = new Float32Array(n);
-    for (let j = 0; j < n; j++) {
-      const a = j > 0 ? c[j - 1] : this.p;
-      const b = c[j];
-      const d = j + 1 < n ? c[j + 1] : c[j];
-      x[j] = r >= 2 ? (a + b + d) / 3 : b;
-    }
-    let t = this.t;
-    while (t < n - 1) {
-      const k = Math.floor(t);
-      const f = t - k;
-      const a = k < 0 ? this.q : x[k];
-      this.o.push(a + (x[k + 1] - a) * f);
-      t += r;
-    }
-    this.t = t - n;
-    this.p = c[n - 1];
-    this.q = x[n - 1];
-    if (this.o.length >= 640) {
-      const o = Float32Array.from(this.o);
-      this.o = [];
-      this.port.postMessage(o, [o.buffer]);
-    }
-    return true;
-  }
-}
-registerProcessor("tinyasr-resampler", TinyASRResampler);
-`;
 
 // Module-level singleton engine so route switches reuse loaded WASM & models
 let worker: Worker | null = null;
@@ -360,26 +213,23 @@ async function ensureEngine(): Promise<void> {
     ]);
     const vad = await gunzip(vadGz);
 
-    const blobUrl = URL.createObjectURL(new Blob([WORKER_SCRIPT], { type: "text/javascript" }));
-    const w = new Worker(blobUrl);
-    const release = () => URL.revokeObjectURL(blobUrl);
+    const w = new Worker(new URL("../workers/tinyasr.worker.ts", import.meta.url), {
+      type: "module",
+    });
 
     await new Promise<void>((resolve, reject) => {
       const onInitMsg = (ev: MessageEvent) => {
         if (ev.data?.type === "ready") {
-          release();
           w.removeEventListener("message", onInitMsg);
           w.removeEventListener("error", onInitErr);
           resolve();
         } else if (ev.data?.type === "error") {
-          release();
           w.removeEventListener("message", onInitMsg);
           w.removeEventListener("error", onInitErr);
           reject(new Error(ev.data.text || "TinyASR init failed"));
         }
       };
       const onInitErr = (err: ErrorEvent) => {
-        release();
         w.removeEventListener("message", onInitMsg);
         w.removeEventListener("error", onInitErr);
         reject(new Error(err.message || "TinyASR worker failed to start"));
@@ -485,14 +335,7 @@ async function openMic(
       : true,
   });
   const ctx = new AudioContext();
-  const procUrl = URL.createObjectURL(
-    new Blob([WORKLET_PROCESSOR_SCRIPT], { type: "text/javascript" }),
-  );
-  try {
-    await ctx.audioWorklet.addModule(procUrl);
-  } finally {
-    URL.revokeObjectURL(procUrl);
-  }
+  await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}tinyasr-resampler.js`);
   const src = ctx.createMediaStreamSource(stream);
   const node = new AudioWorkletNode(ctx, "tinyasr-resampler");
   node.port.onmessage = (ev: MessageEvent<Float32Array>) => onChunk(ev.data);
