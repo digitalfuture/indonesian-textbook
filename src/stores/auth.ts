@@ -14,6 +14,8 @@ import { useProgressStore } from "./progress";
 import { mergeUserProgress, sanitizeForFirestore } from "../utils/mergeProgress";
 import type { UserProgress } from "../utils/types";
 
+export const OWNER_EMAIL = "pulauberapi@gmail.com";
+
 export interface AuthUserProfile {
   uid: string;
   displayName: string | null;
@@ -32,6 +34,9 @@ export const useAuthStore = defineStore("auth", () => {
   const errorMessage = ref<string | null>(null);
 
   const isAuthenticated = computed(() => Boolean(user.value));
+  const isOwner = computed(
+    () => Boolean(user.value?.email && user.value.email.toLowerCase() === OWNER_EMAIL),
+  );
 
   let initialized = false;
   let suppressAutoSync = false;
@@ -238,11 +243,22 @@ export const useAuthStore = defineStore("auth", () => {
     return await syncWithCloud(true);
   }
 
+  async function getIdToken(forceRefresh = false): Promise<string | null> {
+    if (!auth.currentUser) return null;
+    try {
+      return await auth.currentUser.getIdToken(forceRefresh);
+    } catch (err) {
+      console.error("[Auth] Failed to get ID token:", err);
+      return null;
+    }
+  }
+
   return {
     user,
     isReady,
     isLoading,
     isAuthenticated,
+    isOwner,
     syncStatus,
     lastSyncedAt,
     errorMessage,
@@ -250,5 +266,6 @@ export const useAuthStore = defineStore("auth", () => {
     signInWithGoogle,
     signOut,
     syncNow,
+    getIdToken,
   };
 });

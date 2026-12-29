@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, nextTick } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { useAIStore } from "../stores/ai";
+import { useAuthStore } from "../stores/auth";
 import { useProgressStore } from "../stores/progress";
 import { useLanguageStore } from "../stores/language";
+import { useVocabulary } from "../composables/useVocabulary";
 import { useSpeech } from "../composables/useSpeech";
-import { vocabulary } from "../data/vocabulary";
 import CharacterAvatar from "../components/common/CharacterAvatar.vue";
 import { getCharacterName } from "../utils/characters";
 
@@ -14,8 +15,10 @@ const props = defineProps<{
 }>();
 
 const aiStore = useAIStore();
+const authStore = useAuthStore();
 const progressStore = useProgressStore();
 const langStore = useLanguageStore();
+const { vocabulary } = useVocabulary();
 const { speak, isSpeaking } = useSpeech();
 
 const activeSpokenIdx = ref<number | null>(null);
@@ -51,12 +54,10 @@ function speakAIMessage(content: string, idx: number) {
 watch(isSpeaking, (speaking) => {
   if (!speaking) activeSpokenIdx.value = null;
 });
-const route = useRoute();
 const router = useRouter();
 
 const messageInput = ref("");
 const messagesContainer = ref<HTMLElement | null>(null);
-const activeTooltipWord = ref<string | null>(null);
 
 const goalTurnCount = 6;
 
@@ -88,27 +89,41 @@ function pushInitialGreeting() {
   }
 }
 
-async function handleStartDownload() {
-  try {
-    await aiStore.startNewSession();
+async function syncAccessAndInit(force = false) {
+  const ready = await aiStore.initialize(force);
+  if (ready) {
     pushInitialGreeting();
-  } catch {
-    // status updated inside aiStore
   }
 }
 
-// Инициализация
-onMounted(async () => {
-  await aiStore.initialize();
-  if (aiStore.isSupported && aiStore.status === "ready") {
-    try {
-      await aiStore.startNewSession();
-      pushInitialGreeting();
-    } catch {
-      // handled by status
-    }
+async function handleSignIn() {
+  const ok = await authStore.signInWithGoogle();
+  if (ok) {
+    await syncAccessAndInit(true);
   }
+}
+
+// Инициализация и реакция на вход/выход аккаунта
+onMounted(() => {
+  void syncAccessAndInit(false);
 });
+
+watch(
+  () => [authStore.isReady, authStore.isOwner, authStore.user?.uid],
+  () => {
+    void syncAccessAndInit(true);
+  },
+);
+
+watch(
+  () => langStore.targetLang,
+  async () => {
+    if (aiStore.status === "ready") {
+      await aiStore.resetChat();
+      pushInitialGreeting();
+    }
+  },
+);
 
 // Автоскролл чата при новых сообщениях
 watch(
@@ -145,8 +160,8 @@ async function handleReset() {
 // Получить перевод слова из словаря для всплывающей подсказки
 function getWordTranslation(word: string): string {
   const clean = word.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").trim();
-  const found = vocabulary.find((v) => v.word.toLowerCase().trim() === clean);
-  return found ? found.translation : "Перевод не найден";
+  const found = vocabulary.value.find((v) => v.word.toLowerCase().trim() === clean);
+  return found ? found.translation : "—";
 }
 
 // Вычислить прозрачность чипса на базе уровня mastery (0-5)
@@ -189,76 +204,92 @@ function handleCompleteLesson() {
       />
       <div class="chat-header-text">
         <h2><i class="pi pi-comments"></i> {{ $t('aiChat.title') }}</h2>
-        <p class="subtitle">Практика разговорной речи с Gemini Nano</p>
+        <p class="subtitle">{{ $t('aiChat.subtitle') }} · {{ aiStore.activeModel }}</p>
       </div>
     </div>
 
-    <!-- Заглушка: встроенный ИИ не поддерживается -->
-    <div v-if="aiStore.status === 'unsupported'" class="unsupported-container fade-in">
+    <!-- Проверка авторизации / статуса -->
+    <div v-if="!authStore.isReady || aiStore.status === 'checking'" class="loading-container fade-in">
+      <div class="loading-card">
+        <i class="pi pi-spin pi-spinner spinner-icon"></i>
+        <h3>{{ $t('aiChat.connecting') }}</h3>
+      </div>
+    </div>
+
+    <!-- Доступ только для владельца -->
+    <div v-else-if="!authStore.isOwner || aiStore.status === 'unauthorized'" class="unsupported-container fade-in">
       <div class="unsupported-card">
-        <i class="pi pi-exclamation-triangle warning-icon"></i>
-        <h3>{{ $t('aiChat.unsupported') }}</h3>
+        <i class="pi pi-lock warning-icon"></i>
+        <h3>{{ $t('aiChat.restrictedTitle') }}</h3>
         <p class="description">
-          Для работы этой функции требуется браузер Google Chrome со встроенным искусственным интеллектом Gemini Nano.
+          {{ authStore.isAuthenticated ? $t('aiChat.restrictedDescOther') : $t('aiChat.restrictedDescGuest') }}
         </p>
 
-        <div class="guide-box">
-          <h4>{{ $t('aiChat.setupGuideTitle') }}</h4>
-          <ul>
-            <li v-html="$t('aiChat.setupGuideStep1')"></li>
-            <li v-html="$t('aiChat.setupGuideStep2')"></li>
-            <li v-html="$t('aiChat.setupGuideStep3')"></li>
-            <li v-html="$t('aiChat.setupGuideStep4')"></li>
-          </ul>
+        <div class="card-actions">
+          <PButton
+            v-if="!authStore.isAuthenticated"
+            :label="$t('auth.signInWithGoogle')"
+            icon="pi pi-google"
+            severity="primary"
+            :loading="authStore.isLoading"
+            @click="handleSignIn"
+          />
+          <PButton
+            v-if="!lessonMode"
+            :label="$t('aiChat.backHome')"
+            icon="pi pi-arrow-left"
+            severity="secondary"
+            @click="router.push(`/${langStore.interfaceLang}/${langStore.targetLang}`)"
+          />
         </div>
-
-        <PButton
-          v-if="!lessonMode"
-          label="Вернуться на главную"
-          icon="pi pi-arrow-left"
-          severity="secondary"
-          @click="router.push(`/${langStore.interfaceLang}/${langStore.targetLang}`)"
-          class="mt-4"
-        />
       </div>
     </div>
 
-    <!-- Модель готова к локальной загрузке (требует клик пользователя в Chrome) -->
-    <div v-else-if="aiStore.status === 'downloadable'" class="loading-container fade-in">
-      <div class="loading-card">
+    <!-- Ключ GEMINI_API_KEY ещё не добавлен в Cloudflare Worker -->
+    <div v-else-if="aiStore.status === 'not_configured'" class="unsupported-container fade-in">
+      <div class="unsupported-card">
         <CharacterAvatar
           variant="full"
           :character="mentorMascot"
-          :size="92"
+          :size="88"
           :label="mentorMascotName"
           class="mb-3"
         />
-        <h3>{{ $t('aiChat.downloadReadyTitle') }}</h3>
-        <p class="text-muted">{{ $t('aiChat.downloadReadyDesc') }}</p>
-        <PButton
-          :label="$t('aiChat.downloadBtn')"
-          icon="pi pi-download"
-          severity="primary"
-          @click="handleStartDownload"
-          class="mt-4"
-        />
+        <h3>{{ $t('aiChat.notConfiguredTitle') }}</h3>
+        <p class="description">{{ $t('aiChat.notConfiguredDesc') }}</p>
+
+        <div class="guide-box">
+          <ul>
+            <li v-html="$t('aiChat.notConfiguredStep1')"></li>
+            <li v-html="$t('aiChat.notConfiguredStep2')"></li>
+            <li v-html="$t('aiChat.notConfiguredStep3')"></li>
+          </ul>
+        </div>
+
+        <div class="card-actions">
+          <PButton
+            :label="$t('aiChat.recheckBtn')"
+            icon="pi pi-refresh"
+            severity="primary"
+            @click="syncAccessAndInit(true)"
+          />
+        </div>
       </div>
     </div>
 
-    <!-- Загрузка / скачивание модели -->
-    <div v-else-if="aiStore.status === 'checking' || aiStore.status === 'downloading'" class="loading-container fade-in">
+    <!-- Ошибка соединения с воркером -->
+    <div v-else-if="aiStore.status === 'error'" class="loading-container fade-in">
       <div class="loading-card">
-        <i class="pi pi-spin pi-spinner spinner-icon"></i>
-        <h3 v-if="aiStore.status === 'checking'">{{ $t('aiChat.connecting') }}</h3>
-        <h3 v-else>{{ $t('aiChat.downloading') }}</h3>
-        <p class="text-muted">Это может занять некоторое время при первом запуске модели.</p>
-        <PProgressBar
-          v-if="aiStore.status === 'downloading'"
-          :mode="aiStore.downloadProgress > 0 ? 'determinate' : 'indeterminate'"
-          :value="aiStore.downloadProgress"
-          class="mt-4"
-          style="height: 8px"
-        />
+        <i class="pi pi-exclamation-triangle warning-icon"></i>
+        <h3>{{ $t('aiChat.connectionError') }}</h3>
+        <div class="card-actions">
+          <PButton
+            :label="$t('aiChat.recheckBtn')"
+            icon="pi pi-refresh"
+            severity="primary"
+            @click="syncAccessAndInit(true)"
+          />
+        </div>
       </div>
     </div>
 
@@ -507,6 +538,15 @@ function handleCompleteLesson() {
   text-align: center;
   max-width: 550px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.05);
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
 }
 
 .warning-icon {
