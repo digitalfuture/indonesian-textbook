@@ -8,7 +8,9 @@ export type CharacterId =
   | "ratna"
   | "hendra"
   | "tokek"
-  | "misha";
+  | "kanguru"
+  | "misha"
+  | "burunduk";
 
 export type CharacterGender = "male" | "female";
 
@@ -22,7 +24,9 @@ export const ALLOWED_CHARACTER_IDS: CharacterId[] = [
   "ratna",
   "hendra",
   "tokek",
+  "kanguru",
   "misha",
+  "burunduk",
 ];
 
 export const CHARACTER_GENDER: Record<CharacterId, CharacterGender> = {
@@ -35,7 +39,9 @@ export const CHARACTER_GENDER: Record<CharacterId, CharacterGender> = {
   ratna: "female",
   hendra: "male",
   tokek: "male",
+  kanguru: "male",
   misha: "male",
+  burunduk: "male",
 };
 
 /**
@@ -81,7 +87,9 @@ export function resolveCharacterId(
     return "hendra";
   }
   if (/токе|tokek|геккон/.test(r)) return "tokek";
+  if (/кенгуру|kanguru/.test(r)) return "kanguru";
   if (/миша|misha|медвед/.test(r)) return "misha";
+  if (/бурундук|burunduk/.test(r)) return "burunduk";
 
   return speaker === "B" ? "siti" : "ivan";
 }
