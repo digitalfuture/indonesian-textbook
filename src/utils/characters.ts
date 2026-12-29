@@ -44,6 +44,25 @@ export const CHARACTER_GENDER: Record<CharacterId, CharacterGender> = {
   burunduk: "male",
 };
 
+export const CHARACTER_VOICE: Record<CharacterId, string> = {
+  siti: "Sulafat",
+  anna: "Kore",
+  ratna: "Vindemiatrix",
+  putri: "Aoede",
+  budi: "Puck",
+  ivan: "Achird",
+  hendra: "Charon",
+  ari: "Fenrir",
+  cendrawasih: "Aoede",
+  kanguru: "Puck",
+  udod: "Achird",
+  burunduk: "Puck",
+};
+
+export function getCharacterVoice(id: CharacterId): string {
+  return CHARACTER_VOICE[id] || "Sulafat";
+}
+
 /**
  * Verified dialogue pairings aligned with:
  * - explicit names and titles in dialogue text (Ivan Smirnov, Siti, Budi, Anna, Mas, Bu, Pak)

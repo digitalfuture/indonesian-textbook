@@ -1,13 +1,14 @@
 {
   "name": "indonesian-textbook",
   "private": true,
-  "version": "0.9.61",
+  "version": "0.9.62",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
-    "optimize:images": "node scripts/optimize-images.mjs"
+    "optimize:images": "node scripts/optimize-images.mjs",
+    "generate:dialogue-audio": "node scripts/generate-dialogue-audio.mjs"
   },
   "dependencies": {
     "@primeuix/themes": "^2.0.3",

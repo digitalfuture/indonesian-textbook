@@ -1,5 +1,6 @@
-const CACHE_NAME = "indonesian-textbook-v0.9.61";
+const CACHE_NAME = "indonesian-textbook-v0.9.62";
 const IMAGE_CACHE_NAME = "indonesian-textbook-images-v2";
+const AUDIO_CACHE_NAME = "indonesian-textbook-audio-v1";
 const BASE = "/indonesian-textbook/";
 const CORE_URLS = [
   BASE,
@@ -30,7 +31,8 @@ self.addEventListener("activate", (event) => {
               (k) =>
                 k.startsWith("indonesian-textbook-") &&
                 k !== CACHE_NAME &&
-                k !== IMAGE_CACHE_NAME,
+                k !== IMAGE_CACHE_NAME &&
+                k !== AUDIO_CACHE_NAME,
             )
             .map((k) => caches.delete(k)),
         ),
@@ -83,12 +85,31 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Pre-recorded dialogue audio: let browser handle Range requests directly, cache full 200 responses
+  if (url.pathname.includes("/audio/")) {
+    if (req.headers.has("range")) return;
+    event.respondWith(
+      caches.open(AUDIO_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && res.status === 200) {
+              cache.put(req, res.clone());
+            }
+            return res;
+          });
+        }),
+      ),
+    );
+    return;
+  }
+
   // Other static assets: stale-while-revalidate
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req)
         .then((res) => {
-          if (res && res.ok) {
+          if (res && res.status === 200) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           }

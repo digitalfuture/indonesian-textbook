@@ -5,6 +5,7 @@ import { useLanguageStore } from "../stores/language";
 import { useProgressStore } from "../stores/progress";
 import { useVocabulary } from "../composables/useVocabulary";
 import { useSpeech } from "../composables/useSpeech";
+import { useSound } from "../composables/useSound";
 import CharacterAvatar from "../components/common/CharacterAvatar.vue";
 import HintableText from "../components/lesson/HintableText.vue";
 import { getCharacterGender, resolveCharacterId } from "../utils/characters";
@@ -26,7 +27,8 @@ const router = useRouter();
 const langStore = useLanguageStore();
 const progressStore = useProgressStore();
 const { fullDictionary } = useVocabulary();
-const { speak, stop: stopSpeech } = useSpeech();
+const { isSoundEnabled } = useSound();
+const { speak, stop: stopSpeech, speechRate } = useSpeech();
 
 function getWordLevel(wordId: number): number {
   return progressStore.getWordMemoryLevel(wordId);
@@ -99,8 +101,7 @@ function revealRoleLine(d: DialogueItem, lineIdx: number, line: DialogueLine, au
 
   if (autoContinue && playingDialogueId.value === d.id && waitingUserTurn.value) {
     waitingUserTurn.value = false;
-    speak(line.text, {
-      gender: getLineGender(d.id, line),
+    playDialogueLineAudio(d.id, lineIdx, line, {
       onEnd: () => {
         if (playingDialogueId.value !== d.id) return;
         dialogueTimeout = setTimeout(() => {
@@ -109,7 +110,7 @@ function revealRoleLine(d: DialogueItem, lineIdx: number, line: DialogueLine, au
       },
     });
   } else {
-    speakLine(d.id, line);
+    speakLine(d.id, lineIdx, line);
   }
 }
 
@@ -247,11 +248,96 @@ function getLineGender(dialogueId: string, line: DialogueLine): "male" | "female
   return getCharacterGender(charId);
 }
 
-function speakLine(dialogueId: string, line: DialogueLine) {
-  stopDialogueAudio();
-  speak(line.text, {
-    gender: getLineGender(dialogueId, line),
+const activeSingleLineKey = ref<string | null>(null);
+let activeDialogueAudio: HTMLAudioElement | null = null;
+let audioPlayGen = 0;
+
+function getDialogueAudioUrl(dialogueId: string, lineIdx: number): string {
+  return `${import.meta.env.BASE_URL}audio/dialogues/${dialogueId}/${String(lineIdx).padStart(2, "0")}.mp3`;
+}
+
+function getAudioPlaybackRate(): number {
+  if (speechRate.value === 0.7) return 0.78;
+  if (speechRate.value === 1.1) return 1.15;
+  return 1.0;
+}
+
+function stopAudioElementOnly() {
+  audioPlayGen += 1;
+  if (activeDialogueAudio) {
+    activeDialogueAudio.pause();
+    activeDialogueAudio.src = "";
+    activeDialogueAudio = null;
+  }
+  activeSingleLineKey.value = null;
+  stopSpeech();
+}
+
+function playDialogueLineAudio(
+  dialogueId: string,
+  lineIdx: number,
+  line: DialogueLine,
+  options?: { onEnd?: () => void; markSingle?: boolean },
+) {
+  if (!isSoundEnabled.value) {
+    options?.onEnd?.();
+    return;
+  }
+  stopAudioElementOnly();
+  const gen = audioPlayGen;
+  if (options?.markSingle) {
+    activeSingleLineKey.value = `${dialogueId}:${lineIdx}`;
+  }
+
+  const audio = new Audio(getDialogueAudioUrl(dialogueId, lineIdx));
+  audio.preload = "auto";
+  audio.playbackRate = getAudioPlaybackRate();
+  activeDialogueAudio = audio;
+
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    if (activeDialogueAudio === audio) activeDialogueAudio = null;
+    if (gen === audioPlayGen) {
+      activeSingleLineKey.value = null;
+      options?.onEnd?.();
+    }
+  };
+  const fallbackToSpeech = () => {
+    if (settled) return;
+    settled = true;
+    if (activeDialogueAudio === audio) activeDialogueAudio = null;
+    if (gen !== audioPlayGen) return;
+    speak(line.text, {
+      gender: getLineGender(dialogueId, line),
+      onEnd: () => {
+        if (gen === audioPlayGen) {
+          activeSingleLineKey.value = null;
+          options?.onEnd?.();
+        }
+      },
+    });
+  };
+
+  audio.addEventListener("ended", finish, { once: true });
+  audio.addEventListener("error", fallbackToSpeech, { once: true });
+
+  audio.play().catch((err) => {
+    if (gen !== audioPlayGen) return;
+    if (err && err.name === "AbortError") return;
+    fallbackToSpeech();
   });
+}
+
+function speakLine(dialogueId: string, lineIdx: number, line: DialogueLine) {
+  const key = `${dialogueId}:${lineIdx}`;
+  if (playingDialogueId.value === null && activeSingleLineKey.value === key) {
+    stopDialogueAudio();
+    return;
+  }
+  stopDialogueAudio();
+  playDialogueLineAudio(dialogueId, lineIdx, line, { markSingle: true });
 }
 
 function stopDialogueAudio() {
@@ -262,7 +348,7 @@ function stopDialogueAudio() {
   playingDialogueId.value = null;
   currentPlayingLineIndex.value = -1;
   waitingUserTurn.value = false;
-  stopSpeech();
+  stopAudioElementOnly();
 }
 
 onBeforeRouteLeave(() => {
@@ -296,10 +382,8 @@ function advanceDialogueStep(dialogue: DialogueItem, index: number) {
   }
 
   waitingUserTurn.value = false;
-  const gender = getLineGender(dialogue.id, line);
 
-  speak(line.text, {
-    gender,
+  playDialogueLineAudio(dialogue.id, index, line, {
     onEnd: () => {
       if (playingDialogueId.value !== dialogue.id) return;
       dialogueTimeout = setTimeout(() => {
@@ -614,14 +698,20 @@ function playWholeDialogue(dialogue: DialogueItem) {
               :class="[
                 line.speaker === 'A' ? 'speaker-a' : 'speaker-b',
                 {
-                  'active-speech-line': playingDialogueId === d.id && currentPlayingLineIndex === lidx,
+                  'active-speech-line':
+                    (playingDialogueId === d.id && currentPlayingLineIndex === lidx) ||
+                    activeSingleLineKey === `${d.id}:${lidx}`,
                   'user-turn-line': playingDialogueId === d.id && currentPlayingLineIndex === lidx && waitingUserTurn,
                 }
               ]"
             >
               <div
                 class="speaker-avatar"
-                :class="{ 'is-active': playingDialogueId === d.id && currentPlayingLineIndex === lidx }"
+                :class="{
+                  'is-active':
+                    (playingDialogueId === d.id && currentPlayingLineIndex === lidx) ||
+                    activeSingleLineKey === `${d.id}:${lidx}`,
+                }"
               >
                 <CharacterAvatar
                   variant="full"
@@ -636,7 +726,10 @@ function playWholeDialogue(dialogue: DialogueItem) {
                         ? 'thinking'
                         : 'neutral'
                   "
-                  :speaking="playingDialogueId === d.id && currentPlayingLineIndex === lidx && !waitingUserTurn"
+                  :speaking="
+                    (playingDialogueId === d.id && currentPlayingLineIndex === lidx && !waitingUserTurn) ||
+                    activeSingleLineKey === `${d.id}:${lidx}`
+                  "
                   :size="104"
                   :label="langStore.interfaceLang === 'ru' ? (line.speakerRoleRu || line.speaker) : (line.speakerRoleId || line.speaker)"
                 />
@@ -690,7 +783,7 @@ function playWholeDialogue(dialogue: DialogueItem) {
                     </span>
                     <button
                       class="bubble-speak-btn"
-                      @click.stop="speakLine(d.id, line)"
+                      @click.stop="speakLine(d.id, lidx, line)"
                       title="🔊"
                       type="button"
                     >
