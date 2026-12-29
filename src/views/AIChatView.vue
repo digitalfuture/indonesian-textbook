@@ -42,13 +42,13 @@ const mentorCharacter = computed(() =>
   langStore.targetLang === "ru" ? "anna" : "siti",
 );
 const mentorCharacterName = computed(() =>
-  getCharacterName(mentorCharacter.value, langStore.interfaceLang),
+  getCharacterName(mentorCharacter.value, langStore.targetLang),
 );
 const learnerCharacter = computed(() =>
   langStore.targetLang === "ru" ? "budi" : "ivan",
 );
-const learnerCharacterName = computed(() =>
-  getCharacterName(learnerCharacter.value, langStore.interfaceLang),
+const userSelfLabel = computed(() =>
+  langStore.interfaceLang === "id" ? "Saya" : "Я",
 );
 
 function speakAIMessage(content: string, idx: number) {
@@ -84,14 +84,14 @@ function pushInitialGreeting() {
   if (langStore.targetLang === "ru") {
     aiStore.messages.push({
       role: "model",
-      content: "Привет! Добро пожаловать. Как тебя зовут? / Halo! Selamat datang. Siapa namamu?",
+      content: "Привет! Добро пожаловать. Меня зовут Анна. Как тебя зовут? / Halo! Selamat datang. Nama saya Anna. Siapa namamu?",
       recommendedWords: ["привет", "меня", "зовут", "я"],
       corrections: [],
     });
   } else {
     aiStore.messages.push({
       role: "model",
-      content: "Halo! Selamat datang. Siapa nama Anda? / Привет! Добро пожаловать. Как вас зовут?",
+      content: "Halo! Selamat datang. Nama saya Siti. Siapa nama Anda? / Привет! Добро пожаловать. Меня зовут Сити. Как вас зовут?",
       recommendedWords: ["nama", "saya", "selamat", "datang"],
       corrections: [],
     });
@@ -343,14 +343,14 @@ function handleCompleteLesson() {
               :flip="msg.role === 'user'"
               :speaking="msg.role === 'model' && isSpeaking && activeSpokenIdx === idx"
               :size="msg.role === 'user' ? 64 : 68"
-              :label="msg.role === 'user' ? learnerCharacterName : mentorCharacterName"
+              :label="msg.role === 'user' ? userSelfLabel : mentorCharacterName"
               class="chat-msg-char"
             />
             <div class="chat-msg-body">
               <div class="message-bubble" :class="{ 'error-bubble': msg.error }">
                 <div class="bubble-header">
                   <span class="avatar-tag">
-                    {{ msg.role === 'user' ? learnerCharacterName : mentorCharacterName }}
+                    {{ msg.role === 'user' ? userSelfLabel : mentorCharacterName }}
                   </span>
                   <button
                     v-if="msg.role === 'model'"
@@ -798,9 +798,8 @@ function handleCompleteLesson() {
 }
 
 .avatar-tag {
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   font-weight: 700;
-  text-transform: uppercase;
   color: var(--p-text-muted-color);
   display: block;
 }

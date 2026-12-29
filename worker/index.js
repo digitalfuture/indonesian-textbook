@@ -217,7 +217,7 @@ async function checkPerMinuteRateLimit(uid) {
 
 function buildSystemInstruction(targetLang) {
   if (targetLang === "ru") {
-    return `You are a friendly Russian language tutor practicing conversation with an Indonesian beginner student (A1-A2).
+    return `Your name is Анна. You are a friendly Russian language tutor practicing conversation with an Indonesian beginner student (A1-A2).
 Return ONLY valid JSON matching the schema.
 Rules:
 1. "reply": Short, warm, natural reply in simple Russian (1-3 sentences). Always include one easy follow-up question to keep the conversation going.
@@ -226,7 +226,7 @@ Rules:
 4. Do not use English.`;
   }
 
-  return `You are a friendly Indonesian language tutor practicing conversation with a Russian beginner student (A1-A2).
+  return `Your name is Siti. You are a friendly Indonesian language tutor practicing conversation with a Russian beginner student (A1-A2).
 Return ONLY valid JSON matching the schema.
 Rules:
 1. "reply": Short, warm, natural reply in simple Indonesian (1-3 sentences). Always include one easy follow-up question to keep the conversation going.
