@@ -2,8 +2,11 @@
 import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useLanguageStore } from "../stores/language";
+import { useProgressStore } from "../stores/progress";
+import { useVocabulary } from "../composables/useVocabulary";
 import { useSpeech } from "../composables/useSpeech";
 import CharacterAvatar from "../components/common/CharacterAvatar.vue";
+import HintableText from "../components/lesson/HintableText.vue";
 import { getCharacterGender, resolveCharacterId } from "../utils/characters";
 import {
   phraseCategories,
@@ -21,7 +24,13 @@ import {
 const route = useRoute();
 const router = useRouter();
 const langStore = useLanguageStore();
+const progressStore = useProgressStore();
+const { fullDictionary } = useVocabulary();
 const { speak, stop: stopSpeech } = useSpeech();
+
+function getWordLevel(wordId: number): number {
+  return progressStore.getWordMemoryLevel(wordId);
+}
 
 // Active section: 'phrases' | 'dialogues' (synced with URL query ?tab=dialogues)
 const activeSection = ref<"phrases" | "dialogues">(
@@ -669,7 +678,16 @@ function playWholeDialogue(dialogue: DialogueItem) {
                 <!-- Normal / revealed line -->
                 <template v-else>
                   <div class="bubble-target-text">
-                    <span>{{ line.text }}</span>
+                    <span class="bubble-target-phrase">
+                      <HintableText
+                        :text="line.text"
+                        :vocabulary="fullDictionary"
+                        :target-lang="langStore.targetLang"
+                        :get-memory-level="getWordLevel"
+                        flow-zone="balanced"
+                        mode="dialogue"
+                      />
+                    </span>
                     <button
                       class="bubble-speak-btn"
                       @click.stop="speakLine(d.id, line)"

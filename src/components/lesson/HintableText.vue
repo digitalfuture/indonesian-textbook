@@ -12,7 +12,7 @@ const props = withDefaults(
     targetLang: string;
     getMemoryLevel: (wordId: number) => number;
     flowZone: FlowZone;
-    mode?: "target-word" | "context";
+    mode?: "target-word" | "context" | "dialogue";
     excludeWordIds?: number[];
     disabled?: boolean;
     pulseFirst?: boolean;
@@ -31,6 +31,8 @@ const emit = defineEmits<{
 
 const openKey = ref<string | null>(null);
 const pinnedKey = ref<string | null>(null);
+const openBelow = ref(false);
+const popAlign = ref<"center" | "left" | "right">("center");
 
 function cleanVariants(raw: string): string[] {
   return raw
@@ -42,23 +44,33 @@ function cleanVariants(raw: string): string[] {
 const vocabLookup = computed(() => {
   const exact = new Map<string, DictionaryWord>();
   const stems = new Map<string, DictionaryWord>();
+  let maxPhraseWords = 1;
 
   for (const w of props.vocabulary) {
     const variants = cleanVariants(w.word);
     for (const v of variants) {
-      if (!exact.has(v)) exact.set(v, w);
-      if (props.targetLang === "ru" && !v.includes(" ") && v.length >= 4) {
-        const stemLen = v.length >= 6 ? v.length - 2 : v.length - 1;
-        const stem = v.slice(0, stemLen);
+      const normalized = v.replace(/\s+/g, " ");
+      if (!exact.has(normalized)) exact.set(normalized, w);
+      if (normalized.includes(" ")) {
+        const wc = normalized.split(" ").length;
+        if (wc > maxPhraseWords && wc <= 4) {
+          maxPhraseWords = wc;
+        }
+      } else if (props.targetLang === "ru" && normalized.length >= 4) {
+        const stemLen = normalized.length >= 6 ? normalized.length - 2 : normalized.length - 1;
+        const stem = normalized.slice(0, stemLen);
         if (!stems.has(stem)) stems.set(stem, w);
       }
     }
   }
-  return { exact, stems };
+  return { exact, stems, maxPhraseWords };
 });
 
 function isWordHintAllowed(word: DictionaryWord): boolean {
   if (props.disabled) return false;
+  if (props.mode === "dialogue") {
+    return !props.excludeWordIds.includes(word.id);
+  }
   const lvl = props.getMemoryLevel(word.id);
 
   if (props.mode === "target-word") {
@@ -128,8 +140,10 @@ function lookupWord(token: string): DictionaryWord | null {
   if (direct) return direct;
 
   if (props.targetLang === "id") {
-    const grammarHint = ID_GRAMMAR_HINTS[lower];
-    if (grammarHint) return grammarHint;
+    if (props.mode !== "dialogue") {
+      const grammarHint = ID_GRAMMAR_HINTS[lower];
+      if (grammarHint) return grammarHint;
+    }
 
     // Possessive / definite suffix -nya fallback (e.g. mobilnya -> mobil + -nya)
     if (lower.endsWith("nya") && lower.length >= 6) {
@@ -185,25 +199,120 @@ const pieces = computed<RenderPiece[]>(() => {
   const rawTokens = props.text.match(/([\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*|[^\p{L}\p{N}]+)/gu) || [
     props.text,
   ];
+  const { exact, maxPhraseWords } = vocabLookup.value;
+  const isWordToken = (t: string) => /^[\p{L}\p{N}]/u.test(t);
 
+  const result: RenderPiece[] = [];
   let foundFirst = false;
-  return rawTokens.map((tok, idx) => {
+
+  for (let i = 0; i < rawTokens.length; i++) {
+    const tok = rawTokens[i];
+
+    // 1. Greedy longest multi-word phrase match from dictionary (2..maxPhraseWords words separated only by whitespace)
+    if (maxPhraseWords > 1 && isWordToken(tok) && matchesTargetScript(tok)) {
+      let matchedPhrase: { endIdx: number; text: string; word: DictionaryWord } | null = null;
+      const wordIndices: number[] = [i];
+      let scan = i;
+
+      while (wordIndices.length < maxPhraseWords) {
+        const sep = rawTokens[scan + 1];
+        const nextTok = rawTokens[scan + 2];
+        if (!sep || !nextTok || !/^\s+$/.test(sep) || !isWordToken(nextTok) || !matchesTargetScript(nextTok)) {
+          break;
+        }
+        wordIndices.push(scan + 2);
+        scan += 2;
+      }
+
+      for (let len = wordIndices.length; len >= 2; len--) {
+        const endIdx = wordIndices[len - 1];
+        const candidateLower = wordIndices
+          .slice(0, len)
+          .map((idx) => rawTokens[idx].toLowerCase())
+          .join(" ");
+        const found = exact.get(candidateLower);
+        if (found && isWordHintAllowed(found)) {
+          matchedPhrase = {
+            endIdx,
+            text: rawTokens.slice(i, endIdx + 1).join(""),
+            word: found,
+          };
+          break;
+        }
+      }
+
+      if (matchedPhrase) {
+        const isFirstHintable = !foundFirst;
+        if (isFirstHintable) foundFirst = true;
+        result.push({
+          key: `phr_${i}_${matchedPhrase.text}`,
+          text: matchedPhrase.text,
+          word: matchedPhrase.word,
+          hintable: true,
+          isFirstHintable,
+        });
+        i = matchedPhrase.endIdx;
+        continue;
+      }
+    }
+
+    // 2. Single-word dictionary match
     const matched = lookupWord(tok);
     const hintable = Boolean(matched && isWordHintAllowed(matched));
     const isFirstHintable = hintable && !foundFirst;
     if (isFirstHintable) foundFirst = true;
 
-    return {
-      key: `tok_${idx}_${tok}`,
+    result.push({
+      key: `tok_${i}_${tok}`,
       text: tok,
       word: matched || undefined,
       hintable,
       isFirstHintable,
-    };
-  });
+    });
+  }
+
+  return result;
 });
 
-function openHint(key: string, word: DictionaryWord) {
+function updatePopoverPlacement(el: HTMLElement | null) {
+  if (!el || typeof window === "undefined") {
+    openBelow.value = false;
+    popAlign.value = "center";
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  let containerTop = 0;
+  let containerLeft = 0;
+  let containerRight = window.innerWidth;
+
+  // Respect nearest scrollable ancestor (e.g. AI chat message scroll area)
+  let parent: HTMLElement | null = el.parentElement;
+  while (parent && parent !== document.body) {
+    const style = window.getComputedStyle(parent);
+    if (/(auto|scroll|hidden)/.test(style.overflowY) || /(auto|scroll|hidden)/.test(style.overflowX)) {
+      const pRect = parent.getBoundingClientRect();
+      containerTop = Math.max(containerTop, pRect.top);
+      containerLeft = Math.max(containerLeft, pRect.left);
+      containerRight = Math.min(containerRight, pRect.right);
+      break;
+    }
+    parent = parent.parentElement;
+  }
+
+  openBelow.value = rect.top - containerTop < 82;
+  const leftSpace = rect.left + rect.width / 2 - containerLeft;
+  const rightSpace = containerRight - (rect.left + rect.width / 2);
+  if (leftSpace < 120 && rightSpace >= leftSpace) {
+    popAlign.value = "left";
+  } else if (rightSpace < 120 && leftSpace > rightSpace) {
+    popAlign.value = "right";
+  } else {
+    popAlign.value = "center";
+  }
+}
+
+function openHint(key: string, word: DictionaryWord, el: HTMLElement | null = null) {
+  updatePopoverPlacement(el);
   openKey.value = key;
   emit("hint-opened", {
     wordId: word.id,
@@ -214,7 +323,7 @@ function openHint(key: string, word: DictionaryWord) {
 function onPointerEnter(e: PointerEvent, key: string, word: DictionaryWord) {
   if (e.pointerType !== "mouse") return;
   if (!pinnedKey.value) {
-    openHint(key, word);
+    openHint(key, word, e.currentTarget as HTMLElement | null);
   }
 }
 
@@ -225,13 +334,13 @@ function onPointerLeave(e: PointerEvent, key: string) {
   }
 }
 
-function onToggleClick(key: string, word: DictionaryWord) {
+function onToggleClick(e: Event, key: string, word: DictionaryWord) {
   if (pinnedKey.value === key) {
     pinnedKey.value = null;
     openKey.value = null;
   } else {
     pinnedKey.value = key;
-    openHint(key, word);
+    openHint(key, word, e.currentTarget as HTMLElement | null);
   }
 }
 
@@ -263,9 +372,9 @@ onUnmounted(() => {
         tabindex="0"
         @pointerenter="onPointerEnter($event, piece.key, piece.word)"
         @pointerleave="onPointerLeave($event, piece.key)"
-        @click.stop="onToggleClick(piece.key, piece.word)"
-        @keydown.enter.stop.prevent="onToggleClick(piece.key, piece.word)"
-        @keydown.space.stop.prevent="onToggleClick(piece.key, piece.word)"
+        @click.stop="onToggleClick($event, piece.key, piece.word)"
+        @keydown.enter.stop.prevent="onToggleClick($event, piece.key, piece.word)"
+        @keydown.space.stop.prevent="onToggleClick($event, piece.key, piece.word)"
       >
         <span class="hint-word-label">{{ piece.text }}</span>
 
@@ -273,6 +382,7 @@ onUnmounted(() => {
           <span
             v-if="openKey === piece.key"
             class="word-hint-popover"
+            :class="[`align-${popAlign}`, { 'is-below': openBelow }]"
             role="tooltip"
             @click.stop
           >
@@ -360,6 +470,22 @@ onUnmounted(() => {
   pointer-events: auto;
 }
 
+.word-hint-popover.is-below {
+  bottom: auto;
+  top: calc(100% + 9px);
+}
+
+.word-hint-popover.align-left {
+  left: 0;
+  transform: none;
+}
+
+.word-hint-popover.align-right {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .word-hint-popover::after {
   content: "";
   position: absolute;
@@ -369,6 +495,24 @@ onUnmounted(() => {
   border-width: 6px 6px 0 6px;
   border-style: solid;
   border-color: var(--primary) transparent transparent transparent;
+}
+
+.word-hint-popover.is-below::after {
+  top: auto;
+  bottom: 100%;
+  border-width: 0 6px 6px 6px;
+  border-color: transparent transparent var(--primary) transparent;
+}
+
+.word-hint-popover.align-left::after {
+  left: 18px;
+  transform: none;
+}
+
+.word-hint-popover.align-right::after {
+  left: auto;
+  right: 18px;
+  transform: none;
 }
 
 .whp-translation {

@@ -8,6 +8,7 @@ import { useLanguageStore } from "../stores/language";
 import { useVocabulary } from "../composables/useVocabulary";
 import { useSpeech } from "../composables/useSpeech";
 import CharacterAvatar from "../components/common/CharacterAvatar.vue";
+import HintableText from "../components/lesson/HintableText.vue";
 import { getCharacterName } from "../utils/characters";
 
 const props = defineProps<{
@@ -18,8 +19,16 @@ const aiStore = useAIStore();
 const authStore = useAuthStore();
 const progressStore = useProgressStore();
 const langStore = useLanguageStore();
-const { vocabulary } = useVocabulary();
+const { fullDictionary } = useVocabulary();
 const { speak, isSpeaking } = useSpeech();
+
+function getWordLevel(wordId: number): number {
+  return progressStore.getWordMemoryLevel(wordId);
+}
+
+function plainMessageText(content: string): string {
+  return content.replace(/<[^>]*>/g, "");
+}
 
 const activeSpokenIdx = ref<number | null>(null);
 
@@ -158,8 +167,12 @@ async function handleReset() {
 
 // Получить перевод слова из словаря для всплывающей подсказки
 function getWordTranslation(word: string): string {
-  const clean = word.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").trim();
-  const found = vocabulary.value.find((v) => v.word.toLowerCase().trim() === clean);
+  const clean = word.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim();
+  const found = fullDictionary.value.find((v) =>
+    v.word
+      .split(/[/,]/)
+      .some((part) => part.replace(/\([^)]*\)/g, "").trim().toLowerCase() === clean),
+  );
   return found ? found.translation : "—";
 }
 
@@ -348,7 +361,18 @@ function handleCompleteLesson() {
                     🔊
                   </button>
                 </div>
-                <div class="message-content" v-html="msg.content"></div>
+                <div class="message-content">
+                  <HintableText
+                    v-if="!msg.error"
+                    :text="plainMessageText(msg.content)"
+                    :vocabulary="fullDictionary"
+                    :target-lang="langStore.targetLang"
+                    :get-memory-level="getWordLevel"
+                    flow-zone="balanced"
+                    mode="dialogue"
+                  />
+                  <template v-else>{{ msg.content }}</template>
+                </div>
               </div>
 
               <!-- Исправление ошибок (показывается под сообщением ИИ, если ИИ нашел ошибку в предыдущем шаге пользователя) -->
@@ -701,6 +725,16 @@ function handleCompleteLesson() {
   background: var(--p-primary-color);
   color: var(--p-primary-contrast-color);
   border-bottom-right-radius: 2px;
+}
+
+.user .message-bubble :deep(.hint-word) {
+  border-bottom-color: rgba(255, 255, 255, 0.58);
+}
+
+.user .message-bubble :deep(.hint-word:hover),
+.user .message-bubble :deep(.hint-word.active) {
+  border-bottom-color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.16);
 }
 
 .model .message-bubble {
